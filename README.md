@@ -194,3 +194,9 @@ with Redis pub/sub, Google OAuth2 (PKCE + device flow), JWT sessions, Drizzle
 over Postgres, and an AI agenda stub ready for the Anthropic call.
 
 Ready to iterate toward demo.
+
+## Done by 
+
+Hayat Tofik
+Erik Novysedlák
+Martin Novysedlák
