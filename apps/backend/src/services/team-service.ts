@@ -4,6 +4,7 @@ import type {
   InviteTeamMemberRequest,
   Team,
   TeamMember,
+  TeamMemberWithUser,
   UpdateTeamRoleRequest,
 } from "@retroscope/protocol";
 import { getDb } from "../db/index.js";
@@ -122,18 +123,33 @@ export async function listTeamsForUser(userId: string): Promise<Team[]> {
 
 export async function getTeamWithMembers(teamId: string): Promise<{
   team: Team;
-  members: TeamMember[];
+  members: TeamMemberWithUser[];
 } | null> {
   const db = getDb();
   const [row] = await db.select().from(teams).where(eq(teams.id, teamId)).limit(1);
   if (!row) return null;
+  // Join team_members with users so the web UI can render names + avatars
+  // without needing a separate /users lookup per member.
   const memberRows = await db
-    .select()
+    .select({
+      member: teamMembers,
+      user: users,
+    })
     .from(teamMembers)
+    .innerJoin(users, eq(teamMembers.userId, users.id))
     .where(eq(teamMembers.teamId, teamId));
+  const members: TeamMemberWithUser[] = memberRows.map((r) => ({
+    ...rowToMember(r.member),
+    user: {
+      id: r.user.id,
+      name: r.user.name,
+      email: r.user.email,
+      avatar_url: r.user.avatarUrl,
+    },
+  }));
   return {
     team: rowToTeam(row),
-    members: memberRows.map(rowToMember),
+    members,
   };
 }
 

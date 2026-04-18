@@ -41,6 +41,23 @@ export const TeamMemberSchema = z.object({
 });
 export type TeamMember = z.infer<typeof TeamMemberSchema>;
 
+// ----- TeamMemberWithUser -----
+// A team member with embedded user info (id, name, email, avatar).
+// Used by GET /teams/:team_id so the UI can render names and avatars
+// without an extra /users round-trip.
+export const TeamMemberUserSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().nullable(),
+  email: z.string().email(),
+  avatar_url: z.string().url().nullable(),
+});
+export type TeamMemberUser = z.infer<typeof TeamMemberUserSchema>;
+
+export const TeamMemberWithUserSchema = TeamMemberSchema.extend({
+  user: TeamMemberUserSchema.optional(),
+});
+export type TeamMemberWithUser = z.infer<typeof TeamMemberWithUserSchema>;
+
 // ----- Sprint -----
 export const SprintSchema = z.object({
   id: z.string().uuid(),

@@ -24,7 +24,7 @@ export function UserMenu() {
         <Button variant="ghost" size="icon" className="rounded-full">
           <Avatar>
             {user.avatar_url && (
-              <AvatarImage src={user.avatar_url} alt={user.name} />
+              <AvatarImage src={user.avatar_url} alt={user.name ?? "user"} />
             )}
             <AvatarFallback>{initials(user.name)}</AvatarFallback>
           </Avatar>

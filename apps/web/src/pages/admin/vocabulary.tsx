@@ -37,34 +37,64 @@ type ConfigMap = Record<string, VocabularyConfigEntry>;
 
 const PRESETS: Record<
   Exclude<VocabularyMode, "custom">,
-  { name: string; entries: [string, VocabularyConfigEntry][] }
+  { name: string; description: string; entries: [string, VocabularyConfigEntry][] }
 > = {
   "work-reflection": {
     name: "Work reflection",
+    description: "Professional, project-focused language.",
     entries: [
-      ["painful", { label: "Painful", category: "attention" }],
-      ["risky", { label: "Risky", category: "attention" }],
-      ["learned", { label: "Learned", category: "learning" }],
-      ["proud", { label: "Proud of", category: "positive" }],
-      ["unclear", { label: "Unclear", category: "discussion" }],
+      ["blocker", { label: "Blocker", category: "attention" }],
+      ["tech-debt", { label: "Tech debt", category: "attention" }],
+      ["flaky", { label: "Flaky", category: "attention" }],
+      ["til", { label: "TIL", category: "learning" }],
+      ["aha", { label: "Aha moment", category: "learning" }],
+      ["shipped", { label: "Shipped", category: "positive" }],
+      ["kudos", { label: "Kudos", category: "positive" }],
+      ["open-question", { label: "Open question", category: "discussion" }],
+      ["worth-discussing", { label: "Worth discussing", category: "discussion" }],
     ],
   },
   "feeling-based": {
     name: "Feeling-based",
+    description: "Emotion-first labels for a human retro.",
     entries: [
       ["frustrated", { label: "Frustrated", category: "attention" }],
+      ["overwhelmed", { label: "Overwhelmed", category: "attention" }],
+      ["stuck", { label: "Stuck", category: "attention" }],
       ["curious", { label: "Curious", category: "learning" }],
-      ["happy", { label: "Happy", category: "positive" }],
+      ["inspired", { label: "Inspired", category: "learning" }],
+      ["proud", { label: "Proud", category: "positive" }],
+      ["grateful", { label: "Grateful", category: "positive" }],
+      ["energized", { label: "Energized", category: "positive" }],
       ["confused", { label: "Confused", category: "discussion" }],
+      ["wondering", { label: "Wondering", category: "discussion" }],
     ],
   },
   minimal: {
     name: "Minimal",
+    description: "Emoji-only. Zero reading cost.",
     entries: [
-      ["bad", { label: "Bad", category: "attention" }],
-      ["note", { label: "Note", category: "learning" }],
-      ["good", { label: "Good", category: "positive" }],
-      ["question", { label: "Question", category: "discussion" }],
+      ["alert", { label: "🚨", category: "attention" }],
+      ["bulb", { label: "💡", category: "learning" }],
+      ["sparkle", { label: "✨", category: "positive" }],
+      ["question", { label: "❓", category: "discussion" }],
+    ],
+  },
+  "sprint-health": {
+    name: "Sprint health",
+    description: "Metric-focused, outcome-oriented.",
+    entries: [
+      ["risk", { label: "Risk", category: "attention" }],
+      ["debt", { label: "Debt", category: "attention" }],
+      ["slowdown", { label: "Slowdown", category: "attention" }],
+      ["pattern", { label: "Pattern", category: "learning" }],
+      ["technique", { label: "Technique", category: "learning" }],
+      ["win", { label: "Win", category: "positive" }],
+      ["milestone", { label: "Milestone", category: "positive" }],
+      ["delivered", { label: "Delivered", category: "positive" }],
+      ["needs-decision", { label: "Needs-decision", category: "discussion" }],
+      ["tradeoff", { label: "Tradeoff", category: "discussion" }],
+      ["research", { label: "Research", category: "discussion" }],
     ],
   },
 };
@@ -118,7 +148,7 @@ export function AdminVocabulary() {
   const entries = useMemo(() => Object.entries(config), [config]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 p-6 lg:p-8">
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-6 lg:p-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Vocabulary</h1>
         <p className="text-sm text-muted-foreground">
@@ -127,28 +157,71 @@ export function AdminVocabulary() {
         </p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
-        {(["work-reflection", "feeling-based", "minimal", "custom"] as const).map(
-          (m) => (
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        {(
+          [
+            "work-reflection",
+            "feeling-based",
+            "minimal",
+            "sprint-health",
+            "custom",
+          ] as const
+        ).map((m) => {
+          const isCustom = m === "custom";
+          const preset = isCustom ? null : PRESETS[m];
+          const previewEntries = preset?.entries.slice(0, 3) ?? [];
+          return (
             <button
               key={m}
               onClick={() => pickMode(m)}
               className={cn(
-                "rounded-xl border p-4 text-left transition-all",
+                "rounded-xl border p-4 text-left transition-all flex flex-col gap-3",
                 mode === m
                   ? "border-primary bg-primary/10 shadow-sm"
                   : "border-border hover:bg-muted",
               )}
             >
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {m}
-              </p>
-              <p className="mt-1 font-semibold">
-                {m === "custom" ? "Custom" : PRESETS[m].name}
-              </p>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  {m}
+                </p>
+                <p className="mt-1 font-semibold">
+                  {isCustom ? "Custom" : preset!.name}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
+                  {isCustom
+                    ? "Build your own labels from scratch."
+                    : preset!.description}
+                </p>
+              </div>
+              {!isCustom && previewEntries.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-auto">
+                  {previewEntries.map(([key, entry]) => {
+                    const meta = CATEGORY_META[entry.category];
+                    return (
+                      <span
+                        key={key}
+                        className={cn(
+                          "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                          meta.bg,
+                          meta.color,
+                          meta.border,
+                        )}
+                      >
+                        {entry.label}
+                      </span>
+                    );
+                  })}
+                  {preset!.entries.length > 3 && (
+                    <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      +{preset!.entries.length - 3}
+                    </span>
+                  )}
+                </div>
+              )}
             </button>
-          ),
-        )}
+          );
+        })}
       </div>
 
       <Card>

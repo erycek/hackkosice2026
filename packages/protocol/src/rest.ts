@@ -5,6 +5,7 @@ import {
   SessionSchema,
   SprintSchema,
   TeamMemberSchema,
+  TeamMemberWithUserSchema,
   TeamSchema,
   UserSchema,
   VocabularyConfigEntrySchema,
@@ -87,7 +88,7 @@ export type GetTeamRequest = z.infer<typeof GetTeamRequestSchema>;
 
 export const GetTeamResponseSchema = z.object({
   team: TeamSchema,
-  members: z.array(TeamMemberSchema),
+  members: z.array(TeamMemberWithUserSchema),
 });
 export type GetTeamResponse = z.infer<typeof GetTeamResponseSchema>;
 
@@ -169,6 +170,22 @@ export const CloseSprintResponseSchema = z.object({
   sprint: SprintSchema,
 });
 export type CloseSprintResponse = z.infer<typeof CloseSprintResponseSchema>;
+
+// =========================================================================
+// Agenda (AI)
+// =========================================================================
+
+export const GenerateAgendaRequestSchema = z.object({
+  sprint_id: z.string().uuid(),
+});
+export type GenerateAgendaRequest = z.infer<typeof GenerateAgendaRequestSchema>;
+
+export const GenerateAgendaResponseSchema = z.object({
+  agenda: z.array(z.string()),
+});
+export type GenerateAgendaResponse = z.infer<
+  typeof GenerateAgendaResponseSchema
+>;
 
 // =========================================================================
 // Flags

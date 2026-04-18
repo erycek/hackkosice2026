@@ -1,15 +1,19 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { Team, TeamMember, Vocabulary } from "@retroscope/protocol";
+import type {
+  Team,
+  TeamMemberWithUser,
+  Vocabulary,
+} from "@retroscope/protocol";
 
 type TeamState = {
   teams: Team[];
   currentTeamId: string | null;
-  members: TeamMember[];
+  members: TeamMemberWithUser[];
   vocabulary: Vocabulary | null;
   setTeams: (t: Team[]) => void;
   setCurrentTeam: (id: string | null) => void;
-  setMembers: (m: TeamMember[]) => void;
+  setMembers: (m: TeamMemberWithUser[]) => void;
   setVocabulary: (v: Vocabulary | null) => void;
 };
 

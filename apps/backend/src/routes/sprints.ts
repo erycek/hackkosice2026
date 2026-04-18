@@ -3,6 +3,7 @@ import {
   CloseSprintRequestSchema,
   CreateSprintRequestSchema,
   CurrentSprintRequestSchema,
+  GenerateAgendaRequestSchema,
   ListSprintsRequestSchema,
 } from "@retroscope/protocol";
 import { authPreHandler } from "../auth/middleware.js";
@@ -15,6 +16,7 @@ import {
   listSprints,
   broadcastSprint,
 } from "../services/sprint-service.js";
+import { generateAgendaForSprint } from "../ai/agenda.js";
 
 export async function sprintRoutes(app: FastifyInstance): Promise<void> {
   app.addHook("preHandler", authPreHandler);
@@ -97,5 +99,32 @@ export async function sprintRoutes(app: FastifyInstance): Promise<void> {
     }
     const closed = await closeSprint(parsed.data.sprint_id);
     reply.send({ sprint: closed });
+  });
+
+  app.post("/sprints/:sprint_id/agenda", async (req, reply) => {
+    const parsed = GenerateAgendaRequestSchema.safeParse({
+      sprint_id: (req.params as { sprint_id: string }).sprint_id,
+    });
+    if (!parsed.success) {
+      reply.code(400).send({
+        error: { code: "bad_request", message: "invalid sprint_id" },
+      });
+      return;
+    }
+    const sprint = await getSprint(parsed.data.sprint_id);
+    if (!sprint) {
+      reply.code(404).send({ error: { code: "not_found", message: "sprint not found" } });
+      return;
+    }
+    if (!(await isMember(sprint.team_id, req.user!.id))) {
+      reply.code(403).send({ error: { code: "forbidden", message: "not a team member" } });
+      return;
+    }
+    const result = await generateAgendaForSprint(
+      sprint.team_id,
+      sprint.id,
+      sprint.name,
+    );
+    reply.send(result);
   });
 }

@@ -50,7 +50,10 @@ export const ServerFlagDeletedSchema = withTsActor({
   payload: z.object({
     flag_id: z.string().uuid(),
     team_id: z.string().uuid(),
-    sprint_id: z.string().uuid(),
+    // Nullable: a flag can live without a sprint (DB allows null), so a
+    // deleted-flag event must be able to report null sprint_id without
+    // the backend having to lie about it.
+    sprint_id: z.string().uuid().nullable(),
   }),
 });
 export type ServerFlagDeleted = z.infer<typeof ServerFlagDeletedSchema>;

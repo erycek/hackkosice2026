@@ -122,40 +122,79 @@ export function AdminTeam() {
             {members.length === 0 ? (
               <p className="text-sm text-muted-foreground">No members yet.</p>
             ) : (
-              members.map((m) => (
-                <div
-                  key={m.user_id}
-                  className="flex items-center justify-between rounded-lg border border-border px-4 py-2"
-                >
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {m.user_id.slice(0, 8)}…
-                  </span>
-                  <Select
-                    value={m.role}
-                    onValueChange={async (v) => {
-                      try {
-                        await updateRole.mutateAsync({
-                          team_id: currentTeamId,
-                          user_id: m.user_id,
-                          role: v as TeamRole,
-                        });
-                        toast.success("Role updated");
-                      } catch (err) {
-                        toast.error((err as Error).message);
-                      }
-                    }}
+              members.map((m) => {
+                const displayName =
+                  m.user?.name ?? m.user?.email ?? "Unknown user";
+                const email = m.user?.email;
+                const avatarUrl = m.user?.avatar_url;
+                const initials =
+                  (m.user?.name ?? m.user?.email ?? "?")
+                    .split(/\s+|@/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((p) => p[0]?.toUpperCase() ?? "")
+                    .join("") || "?";
+                return (
+                  <div
+                    key={m.user_id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-2"
                   >
-                    <SelectTrigger className="h-8 w-36">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="dev">Dev</SelectItem>
-                      <SelectItem value="facilitator">Facilitator</SelectItem>
-                      <SelectItem value="admin">Admin</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              ))
+                    <div className="flex min-w-0 items-center gap-3">
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt={displayName}
+                          className="h-9 w-9 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
+                          {initials}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {displayName}
+                        </p>
+                        {email ? (
+                          <p className="truncate text-xs text-muted-foreground">
+                            {email}
+                          </p>
+                        ) : (
+                          <p className="truncate font-mono text-[11px] text-muted-foreground">
+                            {m.user_id}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <Select
+                      value={m.role}
+                      onValueChange={async (v) => {
+                        try {
+                          await updateRole.mutateAsync({
+                            team_id: currentTeamId,
+                            user_id: m.user_id,
+                            role: v as TeamRole,
+                          });
+                          toast.success("Role updated");
+                        } catch (err) {
+                          toast.error((err as Error).message);
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-36 shrink-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="dev">Dev</SelectItem>
+                        <SelectItem value="facilitator">
+                          Facilitator
+                        </SelectItem>
+                        <SelectItem value="admin">Admin</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                );
+              })
             )}
 
             <form

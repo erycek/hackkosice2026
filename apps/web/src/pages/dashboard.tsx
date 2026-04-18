@@ -1,20 +1,27 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTeamStore } from "@/stores/team-store";
 import {
   useCurrentSprint,
   useFlags,
   useCloseSprint,
+  useActionItems,
+  useSprints,
 } from "@/hooks/use-sprint";
 import { useRealtimeStore } from "@/stores/realtime-store";
 import { SprintHeader } from "@/components/sprint/sprint-header";
-import { SprintStats } from "@/components/sprint/sprint-stats";
 import { SprintTimeline } from "@/components/sprint/sprint-timeline";
-import { FlagGrid, FlagGridSkeleton } from "@/components/flags/flag-grid";
+import { SprintHealthCard } from "@/components/dashboard/sprint-health-card";
+import { HotspotHeatmap } from "@/components/dashboard/hotspot-heatmap";
+import { ActionItemHealth } from "@/components/dashboard/action-item-health";
+import { FlagVelocityChart } from "@/components/dashboard/flag-velocity-chart";
+import { RecentFlagsSection } from "@/components/dashboard/recent-flags-section";
 import { Button } from "@/components/ui/button";
 import { CreateFlagDialog } from "@/components/flags/create-flag-dialog";
-import { Plus, Sparkles } from "lucide-react";
+import { Sparkles, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
+import { motion } from "framer-motion";
+import { parseISO } from "date-fns";
 
 export function Dashboard() {
   const teamId = useTeamStore((s) => s.currentTeamId);
@@ -23,7 +30,27 @@ export function Dashboard() {
   const sprint = sprintQ.data?.sprint ?? null;
   const flagsQ = useFlags(teamId, sprint?.id);
   const flags = useRealtimeStore((s) => s.flags);
+  const actionItems = useRealtimeStore((s) => s.actionItems);
+  // Populate realtime store for current sprint's action items:
+  useActionItems(teamId, sprint?.id);
+
+  // Previous sprint (most recent closed) for baseline stats
+  const sprintsQ = useSprints(teamId);
+  const previousSprint = useMemo(() => {
+    const all = sprintsQ.data?.sprints ?? [];
+    const closed = all
+      .filter((s) => s.state === "closed")
+      .sort(
+        (a, b) =>
+          parseISO(b.ends_at).getTime() - parseISO(a.ends_at).getTime(),
+      );
+    return closed[0] ?? null;
+  }, [sprintsQ.data]);
+  const prevActionItemsQ = useActionItems(teamId, previousSprint?.id);
+  const previousActionItems = prevActionItemsQ.data?.action_items ?? [];
+
   const [creating, setCreating] = useState(false);
+  const [filterFile, setFilterFile] = useState<string | null>(null);
   const closeSprint = useCloseSprint();
 
   if (!teamId) {
@@ -44,7 +71,7 @@ export function Dashboard() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 p-6 lg:p-8">
+    <div className="mx-auto w-full max-w-7xl space-y-8 p-6 lg:p-8">
       <SprintHeader
         sprint={sprint}
         onCreate={() => navigate("/app/admin/sprints")}
@@ -62,42 +89,85 @@ export function Dashboard() {
         }
       />
 
-      {sprint && (
+      {!sprint ? (
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="rounded-2xl border border-dashed border-border bg-card/40 p-10 text-center"
+        >
+          <CalendarClock className="mx-auto h-10 w-10 text-muted-foreground/40" />
+          <h3 className="mt-4 text-lg font-semibold tracking-tight">
+            Waiting for an active sprint
+          </h3>
+          <p className="mt-2 mx-auto max-w-md text-sm text-muted-foreground">
+            Health scores, hotspots, and flag velocity will appear here once
+            a sprint is active. Create one in the admin area to get started.
+          </p>
+          <Button
+            className="mt-5"
+            variant="outline"
+            onClick={() => navigate("/app/admin/sprints")}
+          >
+            Go to sprints
+          </Button>
+        </motion.div>
+      ) : (
         <>
-          <SprintStats flags={flags} />
-          <SprintTimeline sprint={sprint} flags={flags} />
+          {/* Section 2: Sprint health score */}
+          <SprintHealthCard
+            flags={flags}
+            actionItems={actionItems}
+            sprint={sprint}
+          />
 
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-semibold tracking-tight">
-                Flag stream
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                {flags.length === 0
-                  ? "Nothing yet — flags from your IDE will show up here live."
-                  : `${flags.length} flag${flags.length === 1 ? "" : "s"} this sprint`}
-              </p>
-            </div>
-            <div className="flex gap-2">
+          {/* Section 3 + 5: Hotspots + velocity side-by-side on wide screens */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <HotspotHeatmap
+              flags={flags}
+              selectedFile={filterFile}
+              onSelect={setFilterFile}
+            />
+            <FlagVelocityChart sprint={sprint} flags={flags} />
+          </div>
+
+          {/* Section 4: Action item health */}
+          <section>
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold tracking-tight">
+                  Action item health
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Progress this sprint, with last sprint as baseline.
+                </p>
+              </div>
               <Button
                 variant="outline"
+                size="sm"
                 onClick={() => navigate(`/app/retro/${sprint.id}`)}
               >
                 <Sparkles className="h-4 w-4" />
                 Open retro board
               </Button>
-              <Button onClick={() => setCreating(true)}>
-                <Plus className="h-4 w-4" />
-                New flag
-              </Button>
             </div>
-          </div>
+            <ActionItemHealth
+              current={actionItems}
+              previous={previousActionItems}
+            />
+          </section>
 
-          {flagsQ.isLoading ? (
-            <FlagGridSkeleton />
-          ) : (
-            <FlagGrid flags={flags} onCreate={() => setCreating(true)} />
-          )}
+          {/* Section 6: Recent flag stream */}
+          <RecentFlagsSection
+            flags={flags}
+            loading={flagsQ.isLoading}
+            onCreate={() => setCreating(true)}
+            filterFile={filterFile}
+            onClearFilter={() => setFilterFile(null)}
+          />
+
+          {/* Section 7: Sprint timeline */}
+          <SprintTimeline sprint={sprint} flags={flags} />
 
           <CreateFlagDialog
             open={creating}

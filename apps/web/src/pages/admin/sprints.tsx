@@ -69,6 +69,7 @@ export function AdminSprints() {
                   state: "active",
                 });
                 toast.success("Sprint created");
+                setName("Sprint " + (sprints.length + 2));
               } catch (err) {
                 toast.error((err as Error).message);
               }
