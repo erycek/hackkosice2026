@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   Sparkles,
@@ -6,8 +6,11 @@ import {
   Users,
   Languages,
   CalendarRange,
+  Menu,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { useState, useEffect } from "react";
 
 const nav = [
   { to: "/app", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -50,9 +53,9 @@ function Item({
   );
 }
 
-export function Sidebar() {
+function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <aside className="hidden w-64 shrink-0 border-r border-border bg-card/30 p-4 lg:block">
+    <>
       <div className="flex items-center gap-2 px-2 py-3">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/20 text-primary">
           <Sparkles className="h-4 w-4" />
@@ -65,7 +68,7 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav className="mt-4 space-y-1">
+      <nav className="mt-4 space-y-1" onClick={onNavigate}>
         {nav.map((i) => (
           <Item key={i.to} {...i} />
         ))}
@@ -74,13 +77,13 @@ export function Sidebar() {
       <p className="mt-8 px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
         Admin
       </p>
-      <nav className="mt-2 space-y-1">
+      <nav className="mt-2 space-y-1" onClick={onNavigate}>
         {admin.map((i) => (
           <Item key={i.to} {...i} />
         ))}
       </nav>
 
-      <div className="mt-auto pt-8">
+      <div className="mt-auto pt-8" onClick={onNavigate}>
         <NavLink
           to="/app/settings"
           className={({ isActive }) =>
@@ -96,6 +99,43 @@ export function Sidebar() {
           Settings
         </NavLink>
       </div>
-    </aside>
+    </>
+  );
+}
+
+export function Sidebar({
+  mobileOpen,
+  onMobileClose,
+}: {
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
+}) {
+  const location = useLocation();
+
+  // Close mobile menu on route change
+  useEffect(() => {
+    onMobileClose?.();
+  }, [location.pathname]);
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside className="hidden w-64 shrink-0 border-r border-border bg-card/30 p-4 lg:block">
+        <SidebarContent />
+      </aside>
+
+      {/* Mobile drawer overlay */}
+      {mobileOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
+            onClick={onMobileClose}
+          />
+          <aside className="fixed inset-y-0 left-0 z-50 w-72 border-r border-border bg-card p-4 shadow-xl lg:hidden">
+            <SidebarContent onNavigate={onMobileClose} />
+          </aside>
+        </>
+      )}
+    </>
   );
 }

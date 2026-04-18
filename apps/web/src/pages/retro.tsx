@@ -1,10 +1,9 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTeamStore } from "@/stores/team-store";
 import {
   useActionItems,
   useFlags,
-  useGenerateAgenda,
   useSprints,
   useTeamActionItems,
 } from "@/hooks/use-sprint";
@@ -12,18 +11,51 @@ import { useRealtimeStore } from "@/stores/realtime-store";
 import { RetroBoard } from "@/components/retro/retro-board";
 import { ActionItemList } from "@/components/retro/action-item-list";
 import { CreateActionItemDialog } from "@/components/retro/create-action-item-dialog";
-import { CarryOverPanel } from "@/components/retro/carry-over-panel";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/cn";
+import type { ActionItem } from "@retroscope/protocol";
 import {
   ArrowLeft,
-  Loader2,
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ListChecks,
+  LayoutGrid,
+  RotateCcw,
   Plus,
-  RefreshCw,
-  Sparkles,
-  Wand2,
+  Trophy,
 } from "lucide-react";
-import { toast } from "sonner";
+import { motion, AnimatePresence } from "framer-motion";
+
+const STEPS = [
+  {
+    key: "carry-over",
+    label: "Carry-over",
+    icon: RotateCcw,
+    description: "Review unfinished action items from previous sprints.",
+  },
+  {
+    key: "evaluate",
+    label: "Evaluate",
+    icon: LayoutGrid,
+    description: "Review all flags from this sprint as a board.",
+  },
+  {
+    key: "discuss",
+    label: "Discuss & Act",
+    icon: ListChecks,
+    description:
+      "Create action items, add comments, and link them to flags.",
+  },
+  {
+    key: "commit",
+    label: "Commit",
+    icon: Trophy,
+    description: "Review commitments and wrap up the retrospective.",
+  },
+] as const;
 
 export function Retro() {
   const { sprintId } = useParams<{ sprintId: string }>();
@@ -39,32 +71,9 @@ export function Retro() {
   const flags = useRealtimeStore((s) => s.flags);
   const actionItems = useRealtimeStore((s) => s.actionItems);
   const [creating, setCreating] = useState(false);
+  const [step, setStep] = useState(0);
 
-  const [agenda, setAgenda] = useState<string[] | null>(null);
-  const [agendaError, setAgendaError] = useState<string | null>(null);
-  const agendaMut = useGenerateAgenda();
-
-  async function generateAgenda() {
-    if (!sprintId) return;
-    setAgendaError(null);
-    try {
-      const res = await agendaMut.mutateAsync(sprintId);
-      if (!res.agenda || res.agenda.length === 0) {
-        setAgenda([]);
-        setAgendaError("The model returned an empty agenda.");
-        return;
-      }
-      setAgenda(res.agenda);
-      toast.success("Agenda generated");
-    } catch (e) {
-      const msg = (e as Error).message ?? "Unknown error";
-      setAgendaError(msg);
-      toast.error("Couldn't generate agenda", { description: msg });
-    }
-  }
-
-  // Carry-over: open/in-progress action items from *closed* past sprints.
-  // Fall back to the current sprint's unfinished items if we have no team-wide data yet.
+  // Carry-over: open/in-progress items from *closed* past sprints
   const closedSprintIds = new Set(
     sprints.filter((s) => s.state === "closed").map((s) => s.id),
   );
@@ -77,6 +86,13 @@ export function Retro() {
       closedSprintIds.has(i.sprint_id),
   );
 
+  // Stats for wrap-up
+  const completed = actionItems.filter((i) => i.state === "completed").length;
+  const inProgress = actionItems.filter(
+    (i) => i.state === "in_progress",
+  ).length;
+  const open = actionItems.filter((i) => i.state === "open").length;
+
   if (!teamId || !sprintId) {
     return (
       <div className="p-10">
@@ -88,8 +104,13 @@ export function Retro() {
     );
   }
 
+  const totalSteps = STEPS.length;
+  const canPrev = step > 0;
+  const canNext = step < totalSteps - 1;
+
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 p-6 lg:p-8">
+    <div className="w-full space-y-6 p-6 lg:p-8">
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <button
@@ -103,119 +124,101 @@ export function Retro() {
             {sprint?.name ?? "Retrospective"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Facilitate live · {flags.length} flag{flags.length === 1 ? "" : "s"} ·{" "}
-            {actionItems.length} action item{actionItems.length === 1 ? "" : "s"}
+            {flags.length} flag{flags.length === 1 ? "" : "s"} ·{" "}
+            {actionItems.length} action item
+            {actionItems.length === 1 ? "" : "s"} ·{" "}
+            {carryOver.length} carry-over
           </p>
-        </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setCreating(true)}>
-            <Plus className="h-4 w-4" />
-            New action item
-          </Button>
         </div>
       </div>
 
-      {/* Agenda */}
-      <Card className="border-primary/30 bg-gradient-to-br from-primary/5 via-background to-background">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
-                <Sparkles className="h-4 w-4" />
-              </span>
-              <div>
-                <CardTitle className="text-base">
-                  AI retrospective agenda
-                </CardTitle>
-                <p className="text-[11px] text-muted-foreground">
-                  Generated from this sprint's flags and carry-over items.
-                </p>
-              </div>
-            </div>
-            <Button
-              variant={agenda ? "ghost" : "outline"}
-              size="sm"
-              onClick={generateAgenda}
-              disabled={agendaMut.isPending}
-            >
-              {agendaMut.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : agenda ? (
-                <RefreshCw className="h-3.5 w-3.5" />
-              ) : (
-                <Wand2 className="h-3.5 w-3.5" />
+      {/* Stepper tabs */}
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {STEPS.map((s, i) => {
+          const Icon = s.icon;
+          const isDone = i < step;
+          const isActive = i === step;
+          return (
+            <button
+              key={s.key}
+              onClick={() => setStep(i)}
+              className={cn(
+                "flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-all whitespace-nowrap",
+                isActive
+                  ? "border-primary bg-primary/10 text-primary shadow-sm"
+                  : isDone
+                    ? "border-primary/30 bg-primary/5 text-primary/80"
+                    : "border-border text-muted-foreground hover:bg-muted",
               )}
-              {agendaMut.isPending
-                ? "Generating…"
-                : agenda
-                  ? "Regenerate"
-                  : "Generate agenda"}
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {agendaMut.isPending ? (
-            <div className="space-y-2">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className="flex items-start gap-3"
-                  style={{ animationDelay: `${i * 60}ms` }}
-                >
-                  <div className="mt-0.5 h-5 w-5 shrink-0 animate-pulse rounded-full bg-primary/20" />
-                  <div className="h-4 flex-1 animate-pulse rounded bg-muted" />
-                </div>
-              ))}
-            </div>
-          ) : agenda && agenda.length > 0 ? (
-            <ol className="space-y-2.5">
-              {agenda.map((t, i) => (
-                <li
-                  key={i}
-                  className="flex items-start gap-3 text-sm leading-relaxed"
-                >
-                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
-                    {i + 1}
-                  </span>
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ol>
-          ) : agendaError ? (
-            <div className="rounded-lg border border-dashed border-destructive/40 bg-destructive/5 p-3">
-              <p className="text-sm font-medium text-destructive">
-                Couldn't generate agenda
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {agendaError} — try again, or run the retro with your own
-                talking points.
-              </p>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Let Claude draft a 5-step agenda from this sprint's flags and
-              last sprint's action items. Click <b>Generate agenda</b> to start.
-            </p>
+            >
+              {isDone ? (
+                <Check className="h-4 w-4" />
+              ) : (
+                <Icon className="h-4 w-4" />
+              )}
+              {s.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Step description */}
+      <p className="text-sm text-muted-foreground">
+        {STEPS[step]!.description}
+      </p>
+
+      {/* Step content */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={step}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.15 }}
+        >
+          {step === 0 && (
+            <StepCarryOver items={carryOver} />
           )}
-        </CardContent>
-      </Card>
+          {step === 1 && (
+            <RetroBoard flags={flags} />
+          )}
+          {step === 2 && (
+            <StepDiscuss
+              items={actionItems}
+              flags={flags}
+              onCreate={() => setCreating(true)}
+            />
+          )}
+          {step === 3 && (
+            <StepCommit
+              actionItems={actionItems}
+              carryOverCount={carryOver.length}
+              flagCount={flags.length}
+              completed={completed}
+              inProgress={inProgress}
+              open={open}
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
 
-      <RetroBoard flags={flags} />
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-        <div className="lg:col-span-3">
-          <h3 className="text-lg font-semibold tracking-tight">
-            Action items
-          </h3>
-          <p className="mb-3 text-sm text-muted-foreground">
-            First-class entities tracked across sprints. Click to edit or add
-            comments.
-          </p>
-          <ActionItemList items={actionItems} flags={flags} />
-        </div>
-        <div className="lg:col-span-2">
-          <CarryOverPanel items={carryOver} />
-        </div>
+      {/* Navigation */}
+      <div className="flex items-center justify-between border-t border-border pt-4">
+        <Button
+          variant="outline"
+          onClick={() => setStep((s) => s - 1)}
+          disabled={!canPrev}
+        >
+          <ChevronLeft className="h-4 w-4" />
+          {canPrev ? STEPS[step - 1]!.label : "Previous"}
+        </Button>
+        <Button
+          onClick={() => setStep((s) => s + 1)}
+          disabled={!canNext}
+        >
+          {canNext ? STEPS[step + 1]!.label : "Done"}
+          {canNext && <ArrowRight className="h-4 w-4" />}
+        </Button>
       </div>
 
       <CreateActionItemDialog
@@ -225,6 +228,202 @@ export function Retro() {
         sprintId={sprintId}
         flags={flags}
       />
+    </div>
+  );
+}
+
+// ─── Step: Carry-over ───────────────────────────────────────────────────────
+
+function StepCarryOver({
+  items,
+}: {
+  items: ActionItem[];
+}) {
+  if (items.length === 0) {
+    return (
+      <Card className="border-dashed">
+        <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+          <Check className="h-10 w-10 text-positive/60" />
+          <h3 className="mt-4 text-lg font-semibold">All caught up</h3>
+          <p className="mt-1 max-w-md text-sm text-muted-foreground">
+            No unfinished action items from previous sprints. Great job!
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardContent className="divide-y divide-border p-0">
+        {items.map((item) => (
+          <div key={item.id} className="flex items-center gap-3 px-5 py-3.5">
+            <div
+              className={cn(
+                "h-2.5 w-2.5 shrink-0 rounded-full",
+                item.state === "in_progress"
+                  ? "bg-learning"
+                  : "bg-muted-foreground/40",
+              )}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{item.title}</p>
+              {item.description && (
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {item.description}
+                </p>
+              )}
+            </div>
+            {item.external_ref && (
+              <span className="shrink-0 text-xs font-mono text-muted-foreground">
+                {item.external_ref}
+              </span>
+            )}
+            <Badge
+              variant="outline"
+              className={cn(
+                "shrink-0 text-[10px]",
+                item.state === "in_progress" && "border-learning/40 text-learning",
+              )}
+            >
+              {item.state.replace("_", " ")}
+            </Badge>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Step: Discuss & Act ────────────────────────────────────────────────────
+
+function StepDiscuss({
+  items,
+  flags,
+  onCreate,
+}: {
+  items: ActionItem[];
+  flags: Parameters<typeof ActionItemList>[0]["flags"];
+  onCreate: () => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-muted-foreground">
+          {items.length} action item{items.length === 1 ? "" : "s"} — click
+          any item to edit, add comments, or link flags.
+        </p>
+        <Button onClick={onCreate}>
+          <Plus className="h-4 w-4" />
+          New action item
+        </Button>
+      </div>
+      <ActionItemList items={items} flags={flags} />
+    </div>
+  );
+}
+
+// ─── Step: Commit ───────────────────────────────────────────────────────────
+
+function StepCommit({
+  actionItems,
+  carryOverCount,
+  flagCount,
+  completed,
+  inProgress,
+  open,
+}: {
+  actionItems: ActionItem[];
+  carryOverCount: number;
+  flagCount: number;
+  completed: number;
+  inProgress: number;
+  open: number;
+}) {
+  const stats = [
+    { label: "Flags reviewed", value: flagCount, color: "text-foreground" },
+    {
+      label: "Carried over",
+      value: carryOverCount,
+      color: "text-muted-foreground",
+    },
+    { label: "Action items", value: actionItems.length, color: "text-foreground" },
+    { label: "Completed", value: completed, color: "text-positive" },
+    { label: "In progress", value: inProgress, color: "text-learning" },
+    { label: "Open", value: open, color: "text-attention" },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Summary stats */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {stats.map((s) => (
+          <Card key={s.label}>
+            <CardContent className="flex flex-col items-center py-5 text-center">
+              <span className={cn("text-2xl font-bold tabular-nums", s.color)}>
+                {s.value}
+              </span>
+              <span className="mt-1 text-xs text-muted-foreground">
+                {s.label}
+              </span>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Action items final list */}
+      {actionItems.length > 0 ? (
+        <Card>
+          <CardContent className="divide-y divide-border p-0">
+            {actionItems.map((item) => (
+              <div key={item.id} className="flex items-center gap-3 px-5 py-3">
+                <div
+                  className={cn(
+                    "h-2.5 w-2.5 shrink-0 rounded-full",
+                    item.state === "completed"
+                      ? "bg-positive"
+                      : item.state === "in_progress"
+                        ? "bg-learning"
+                        : item.state === "abandoned"
+                          ? "bg-muted-foreground/30"
+                          : "bg-attention/60",
+                  )}
+                />
+                <span className="flex-1 text-sm font-medium truncate">
+                  {item.title}
+                </span>
+                {item.external_ref && (
+                  <span className="text-xs font-mono text-muted-foreground">
+                    {item.external_ref}
+                  </span>
+                )}
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[10px]",
+                    item.state === "completed" && "border-positive/40 text-positive",
+                    item.state === "in_progress" && "border-learning/40 text-learning",
+                    item.state === "open" && "border-attention/40 text-attention",
+                  )}
+                >
+                  {item.state.replace("_", " ")}
+                </Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center py-12 text-center">
+            <ListChecks className="h-10 w-10 text-muted-foreground/40" />
+            <h3 className="mt-4 text-lg font-semibold">No action items yet</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Go back to "Discuss & Act" to create action items before wrapping
+              up.
+            </p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

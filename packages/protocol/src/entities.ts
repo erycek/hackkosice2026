@@ -77,6 +77,7 @@ export const FlagSchema = z.object({
   sprint_id: z.string().uuid().nullable(),
   team_id: z.string().uuid(),
   author_id: z.string().uuid().nullable(),
+  author_name: z.string().nullable().optional(),
   category: FlagCategorySchema,
   label: z.string().min(1),
   note: z.string().nullable(),

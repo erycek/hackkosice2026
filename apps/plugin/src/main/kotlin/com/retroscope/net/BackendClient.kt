@@ -3,6 +3,7 @@ package com.retroscope.net
 import com.intellij.openapi.application.ApplicationManager
 import com.retroscope.RetroScopePlugin
 import com.retroscope.auth.AuthService
+import com.retroscope.model.ActionItemListResponse
 import com.retroscope.model.CurrentSprintResponse
 import com.retroscope.model.DeviceFlowPollResponse
 import com.retroscope.model.DeviceFlowStartResponse
@@ -97,6 +98,14 @@ class BackendClient {
         val body = send(req)
         // Backend envelope is `{ flag: {...} }`, not a bare Flag object.
         return json.decodeFromString(FlagResponse.serializer(), body).flag
+    }
+
+    /** List action items for the team (all sprints, open + in_progress only). */
+    fun listActionItems(teamId: String): ActionItemListResponse {
+        val encoded = URLEncoder.encode(teamId, StandardCharsets.UTF_8)
+        val req = authedGet("/action-items?team_id=$encoded")
+        val body = send(req)
+        return json.decodeFromString(ActionItemListResponse.serializer(), body)
     }
 
     fun currentSprint(teamId: String): CurrentSprintResponse {

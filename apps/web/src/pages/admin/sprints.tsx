@@ -43,7 +43,7 @@ export function AdminSprints() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 p-6 lg:p-8">
+    <div className="w-full space-y-6 p-6 lg:p-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Sprints</h1>
         <p className="text-sm text-muted-foreground">

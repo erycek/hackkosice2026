@@ -1,5 +1,4 @@
 import type { Flag, FlagCategory } from "@retroscope/protocol";
-import { FlagCategoryValues } from "@retroscope/protocol";
 import { CATEGORY_META } from "@/components/flags/flag-category-icon";
 import { FlagCard } from "@/components/flags/flag-card";
 import { cn } from "@/lib/cn";
@@ -39,12 +38,20 @@ function Column({
             No {meta.label.toLowerCase()} flags yet.
           </p>
         ) : (
-          flags.map((f) => <FlagCard key={f.id} flag={f} />)
+          flags.map((f) => <FlagCard key={f.id} flag={f} showCreateAction />)
         )}
       </div>
     </div>
   );
 }
+
+/** Retro order: positive → attention → discussion → learning */
+const RETRO_ORDER: FlagCategory[] = [
+  "positive",
+  "attention",
+  "discussion",
+  "learning",
+];
 
 export function RetroBoard({ flags }: { flags: Flag[] }) {
   const byCat: Record<FlagCategory, Flag[]> = {
@@ -59,15 +66,15 @@ export function RetroBoard({ flags }: { flags: Flag[] }) {
   return (
     <>
       <div className="hidden lg:grid lg:grid-cols-4 gap-4 min-h-[60vh]">
-        {FlagCategoryValues.map((c) => (
+        {RETRO_ORDER.map((c) => (
           <Column key={c} category={c} flags={byCat[c]} />
         ))}
       </div>
       {/* Mobile/tablet: tabs */}
       <div className="lg:hidden">
-        <Tabs defaultValue="attention">
+        <Tabs defaultValue="positive">
           <TabsList className="grid w-full grid-cols-4">
-            {FlagCategoryValues.map((c) => (
+            {RETRO_ORDER.map((c) => (
               <TabsTrigger key={c} value={c} className="text-xs">
                 {CATEGORY_META[c].label}
                 <span className="ml-1 text-muted-foreground">
@@ -76,7 +83,7 @@ export function RetroBoard({ flags }: { flags: Flag[] }) {
               </TabsTrigger>
             ))}
           </TabsList>
-          {FlagCategoryValues.map((c) => (
+          {RETRO_ORDER.map((c) => (
             <TabsContent key={c} value={c}>
               <Column category={c} flags={byCat[c]} />
             </TabsContent>

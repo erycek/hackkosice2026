@@ -7,7 +7,7 @@ import {
 } from "@retroscope/protocol";
 import { z } from "zod";
 import { getDb } from "../db/index.js";
-import { sessions, users } from "../db/schema.js";
+import { sessions, teamMembers, teams, users } from "../db/schema.js";
 import { exchangeCodeForTokens, verifyGoogleIdToken } from "../auth/google.js";
 import { signSessionJwt } from "../auth/jwt.js";
 import {
@@ -237,6 +237,96 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       reply.send({ approved: true });
     },
   );
+
+  // POST /auth/quick-login  (hackathon demo — email + password, no OAuth)
+  // Default password for all accounts is "password".
+  app.post("/auth/quick-login", async (req, reply) => {
+    const QuickLoginSchema = z.object({
+      email: z.string().email(),
+      password: z.string().min(1),
+    });
+    const parsed = QuickLoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      reply.code(400).send({
+        error: {
+          code: "bad_request",
+          message: "email and password are required",
+          details: parsed.error.flatten(),
+        },
+      });
+      return;
+    }
+
+    // Universal demo password
+    if (parsed.data.password !== "password") {
+      reply.code(401).send({
+        error: {
+          code: "invalid_credentials",
+          message: "Invalid email or password",
+        },
+      });
+      return;
+    }
+
+    const db = getDb();
+
+    // Find user by email — works for Google SSO users, quick-login users, and invited users
+    const byEmail = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, parsed.data.email))
+      .limit(1);
+
+    let userId: string;
+    if (byEmail.length > 0) {
+      userId = byEmail[0]!.id;
+    } else {
+      // Auto-create user from email
+      const namePart = parsed.data.email.split("@")[0] ?? "User";
+      const displayName = namePart
+        .replace(/[._-]/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+      const [inserted] = await db
+        .insert(users)
+        .values({
+          googleSub: `quick-login-${parsed.data.email}`,
+          email: parsed.data.email,
+          name: displayName,
+          avatarUrl: null,
+        })
+        .returning({ id: users.id });
+      userId = inserted!.id;
+    }
+
+    // Auto-join: add user to all teams they're not already in (hackathon convenience)
+    const allTeams = await db.select({ id: teams.id }).from(teams);
+    const memberships = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId));
+    const memberOf = new Set(memberships.map((m) => m.teamId));
+    for (const t of allTeams) {
+      if (!memberOf.has(t.id)) {
+        await db.insert(teamMembers).values({
+          teamId: t.id,
+          userId,
+          role: "dev",
+        });
+      }
+    }
+
+    const cfg = getConfig();
+    const session = await issueSession(userId);
+    reply
+      .setCookie("rs_session", session.session.jwt, {
+        path: "/",
+        httpOnly: true,
+        sameSite: "lax",
+        secure: cfg.NODE_ENV === "production",
+        maxAge: 60 * 60 * 24 * 30,
+      })
+      .send(session);
+  });
 
   // POST /auth/logout
   app.post(

@@ -11,14 +11,14 @@ export function RecentFlagsSection({
   flags,
   loading,
   onCreate,
-  filterFile,
+  filterFile = null,
   onClearFilter,
 }: {
   flags: Flag[];
   loading?: boolean;
-  onCreate: () => void;
-  filterFile: string | null;
-  onClearFilter: () => void;
+  onCreate?: () => void;
+  filterFile?: string | null;
+  onClearFilter?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
 

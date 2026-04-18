@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTeamStore } from "@/stores/team-store";
 import {
@@ -14,10 +14,7 @@ import { SprintTimeline } from "@/components/sprint/sprint-timeline";
 import { SprintHealthCard } from "@/components/dashboard/sprint-health-card";
 import { HotspotHeatmap } from "@/components/dashboard/hotspot-heatmap";
 import { ActionItemHealth } from "@/components/dashboard/action-item-health";
-import { FlagVelocityChart } from "@/components/dashboard/flag-velocity-chart";
-import { RecentFlagsSection } from "@/components/dashboard/recent-flags-section";
 import { Button } from "@/components/ui/button";
-import { CreateFlagDialog } from "@/components/flags/create-flag-dialog";
 import { Sparkles, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
@@ -28,10 +25,9 @@ export function Dashboard() {
   const navigate = useNavigate();
   const sprintQ = useCurrentSprint(teamId);
   const sprint = sprintQ.data?.sprint ?? null;
-  const flagsQ = useFlags(teamId, sprint?.id);
+  useFlags(teamId, sprint?.id);
   const flags = useRealtimeStore((s) => s.flags);
   const actionItems = useRealtimeStore((s) => s.actionItems);
-  // Populate realtime store for current sprint's action items:
   useActionItems(teamId, sprint?.id);
 
   // Previous sprint (most recent closed) for baseline stats
@@ -49,8 +45,6 @@ export function Dashboard() {
   const prevActionItemsQ = useActionItems(teamId, previousSprint?.id);
   const previousActionItems = prevActionItemsQ.data?.action_items ?? [];
 
-  const [creating, setCreating] = useState(false);
-  const [filterFile, setFilterFile] = useState<string | null>(null);
   const closeSprint = useCloseSprint();
 
   if (!teamId) {
@@ -71,7 +65,7 @@ export function Dashboard() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-8 p-6 lg:p-8">
+    <div className="w-full space-y-8 p-6 lg:p-8">
       <SprintHeader
         sprint={sprint}
         onCreate={() => navigate("/app/admin/sprints")}
@@ -101,8 +95,8 @@ export function Dashboard() {
             Waiting for an active sprint
           </h3>
           <p className="mt-2 mx-auto max-w-md text-sm text-muted-foreground">
-            Health scores, hotspots, and flag velocity will appear here once
-            a sprint is active. Create one in the admin area to get started.
+            Health scores and hotspots will appear here once a sprint is
+            active. Create one in the admin area to get started.
           </p>
           <Button
             className="mt-5"
@@ -114,24 +108,20 @@ export function Dashboard() {
         </motion.div>
       ) : (
         <>
-          {/* Section 2: Sprint health score */}
+          {/* Sprint timeline */}
+          <SprintTimeline sprint={sprint} flags={flags} />
+
+          {/* Sprint health score */}
           <SprintHealthCard
             flags={flags}
             actionItems={actionItems}
             sprint={sprint}
           />
 
-          {/* Section 3 + 5: Hotspots + velocity side-by-side on wide screens */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            <HotspotHeatmap
-              flags={flags}
-              selectedFile={filterFile}
-              onSelect={setFilterFile}
-            />
-            <FlagVelocityChart sprint={sprint} flags={flags} />
-          </div>
+          {/* Hotspots */}
+          <HotspotHeatmap flags={flags} />
 
-          {/* Section 4: Action item health */}
+          {/* Action item health */}
           <section>
             <div className="mb-3 flex items-center justify-between">
               <div>
@@ -157,24 +147,6 @@ export function Dashboard() {
             />
           </section>
 
-          {/* Section 6: Recent flag stream */}
-          <RecentFlagsSection
-            flags={flags}
-            loading={flagsQ.isLoading}
-            onCreate={() => setCreating(true)}
-            filterFile={filterFile}
-            onClearFilter={() => setFilterFile(null)}
-          />
-
-          {/* Section 7: Sprint timeline */}
-          <SprintTimeline sprint={sprint} flags={flags} />
-
-          <CreateFlagDialog
-            open={creating}
-            onOpenChange={setCreating}
-            teamId={teamId}
-            sprintId={sprint.id}
-          />
         </>
       )}
     </div>

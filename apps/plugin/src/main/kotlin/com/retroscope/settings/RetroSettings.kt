@@ -22,9 +22,6 @@ class RetroSettings : PersistentStateComponent<RetroSettings> {
     var userName: String = ""
     var userAvatarUrl: String = ""
 
-    /* Vocabulary */
-    var vocabularyMode: String = "work-reflection"  // work-reflection | feeling-based | minimal | custom
-
     /* Editor integration toggles */
     var showInlayHints: Boolean = true
     var showGutterIcons: Boolean = true

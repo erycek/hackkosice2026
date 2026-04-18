@@ -59,18 +59,19 @@ data class DeviceFlowPollResponse(
 
 @Serializable
 enum class FlagCategory {
-    @SerialName("attention") ATTENTION,
-    @SerialName("learning") LEARNING,
     @SerialName("positive") POSITIVE,
+    @SerialName("attention") ATTENTION,
     @SerialName("discussion") DISCUSSION,
+    @SerialName("learning") LEARNING,
 }
 
 @Serializable
 data class Flag(
     val id: String,
-    val sprint_id: String,
+    val sprint_id: String? = null,
     val team_id: String,
-    val author_id: String,
+    val author_id: String? = null,
+    val author_name: String? = null,
     val category: FlagCategory,
     val label: String,
     val note: String? = null,
@@ -80,12 +81,16 @@ data class Flag(
     val line_start: Int? = null,
     val line_end: Int? = null,
     val created_at: String,
+    val updated_at: String? = null,
     val resolved_at: String? = null,
     val orphaned_at: String? = null,
 )
 
 @Serializable
 data class FlagListResponse(val flags: List<Flag>)
+
+@Serializable
+data class ActionItemListResponse(val action_items: List<ActionItem>)
 
 /** Envelope returned by POST /flags and PATCH /flags/:id. */
 @Serializable
@@ -156,11 +161,11 @@ data class CurrentSprintResponse(val sprint: Sprint?)
 @Serializable
 data class ActionItem(
     val id: String,
-    val sprint_id: String,
+    val sprint_id: String? = null,
     val team_id: String,
     val title: String,
     val description: String? = null,
-    val state: String, // open | in_progress | completed | abandoned
+    val state: String = "open", // open | in_progress | completed | abandoned
     val target_flag_ids: List<String> = emptyList(),
     val external_ref: String? = null,
     val created_at: String,

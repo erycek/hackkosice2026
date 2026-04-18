@@ -1,9 +1,15 @@
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
+
 import { useAuth } from "@/hooks/use-auth";
-import { Activity, Code2, LineChart, Sparkles } from "lucide-react";
+import { Activity, Code2, LineChart, Sparkles, Mail } from "lucide-react";
 import { motion } from "framer-motion";
 import { Navigate, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
+import { useAuthStore } from "@/stores/auth-store";
+import { toast } from "sonner";
+import type { SessionResponse } from "@retroscope/protocol";
 
 export function Landing() {
   const { isAuthed } = useAuth();
@@ -21,9 +27,7 @@ export function Landing() {
           </div>
           <span className="text-base font-bold tracking-tight">RetroScope</span>
         </div>
-        <div className="flex items-center gap-2">
-          <ThemeToggle />
-        </div>
+        <div className="flex items-center gap-2" />
       </nav>
 
       <div className="container relative mx-auto flex min-h-screen max-w-6xl flex-col items-center justify-center px-6 pt-20 text-center">
@@ -65,12 +69,17 @@ export function Landing() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: "easeOut", delay: 0.15 }}
-          className="mt-10"
+          className="mt-10 flex flex-col items-center gap-4"
         >
           <GoogleSignInButton size="xl" next={next} />
-          <p className="mt-3 text-xs text-muted-foreground">
-            We only request your name, email, and avatar.
-          </p>
+
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <div className="h-px w-12 bg-border" />
+            or
+            <div className="h-px w-12 bg-border" />
+          </div>
+
+          <QuickLoginForm next={next} />
         </motion.div>
 
         <motion.div
@@ -103,6 +112,56 @@ export function Landing() {
         </footer>
       </div>
     </div>
+  );
+}
+
+function QuickLoginForm({ next }: { next: string }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const setSession = useAuthStore((s) => s.setSession);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email || !password) return;
+    setLoading(true);
+    try {
+      const data = await api<SessionResponse>("/auth/quick-login", {
+        method: "POST",
+        body: { email: email.trim(), password },
+        anonymous: true,
+      });
+      setSession(data);
+      window.location.href = next;
+    } catch (err) {
+      toast.error((err as Error).message || "Sign in failed");
+      setLoading(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex w-full max-w-sm flex-col gap-2">
+      <input
+        type="email"
+        placeholder="Email address"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        className="h-10 rounded-lg border border-border bg-card/60 px-3 text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        required
+      />
+      <input
+        type="password"
+        placeholder="Password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        className="h-10 rounded-lg border border-border bg-card/60 px-3 text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        required
+      />
+      <Button type="submit" disabled={loading} variant="outline" className="h-10">
+        <Mail className="h-4 w-4" />
+        {loading ? "Signing in…" : "Sign in"}
+      </Button>
+    </form>
   );
 }
 

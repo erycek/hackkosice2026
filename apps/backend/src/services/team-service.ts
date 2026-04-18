@@ -183,18 +183,29 @@ export async function inviteMember(
   req: InviteTeamMemberRequest,
 ): Promise<TeamMember> {
   const db = getDb();
-  // Look up user by email. For hackathon scope: user must already exist
-  // (have logged in once). A real invite flow would email a signup link.
-  const [u] = await db
+  // Look up user by email; auto-create if they haven't signed in yet.
+  let [u] = await db
     .select()
     .from(users)
     .where(eq(users.email, req.email))
     .limit(1);
   if (!u) {
-    throw Object.assign(new Error("user with this email has not signed in"), {
-      httpCode: 404,
-      errorCode: "user_not_found",
-    });
+    const [created] = await db
+      .insert(users)
+      .values({
+        googleSub: `invited-${req.email}`,
+        email: req.email,
+        name: req.email.split("@")[0] ?? req.email,
+        avatarUrl: null,
+      })
+      .returning();
+    if (!created) {
+      throw Object.assign(new Error("failed to create invited user"), {
+        httpCode: 500,
+        errorCode: "internal_error",
+      });
+    }
+    u = created;
   }
 
   // Upsert into team_members

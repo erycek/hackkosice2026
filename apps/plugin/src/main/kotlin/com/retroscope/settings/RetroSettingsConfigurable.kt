@@ -11,15 +11,12 @@ import com.intellij.ui.dsl.builder.panel
 import com.intellij.openapi.actionSystem.ActionManager
 import com.retroscope.auth.AuthService
 import com.retroscope.net.BackendClient
-import javax.swing.JComboBox
 import javax.swing.JComponent
 
 class RetroSettingsConfigurable : Configurable {
 
     private val backendUrlField = JBTextField()
     private val teamIdField = JBTextField()
-
-    private val vocabCombo = JComboBox(arrayOf("work-reflection", "feeling-based", "minimal", "custom"))
 
     private val inlayHintsToggle = JBCheckBox("Show inlay hints in the editor")
     private val gutterIconsToggle = JBCheckBox("Show gutter icons for flagged code")
@@ -35,7 +32,6 @@ class RetroSettingsConfigurable : Configurable {
         val s = RetroSettings.getInstance()
         backendUrlField.text = s.backendUrl
         teamIdField.text = s.teamId
-        vocabCombo.selectedItem = s.vocabularyMode
         inlayHintsToggle.isSelected = s.showInlayHints
         gutterIconsToggle.isSelected = s.showGutterIcons
         hotspotInspectionToggle.isSelected = s.enableHotspotInspection
@@ -69,7 +65,6 @@ class RetroSettingsConfigurable : Configurable {
                             AuthService.getInstance().signOut()
                             Messages.showInfoMessage("Signed out of RetroScope.", "RetroScope")
                         } else {
-                            // Delegate to the registered SignInAction so we share one code path.
                             val action = ActionManager.getInstance().getAction("RetroScope.SignIn")
                             if (action != null) {
                                 ActionManager.getInstance()
@@ -78,11 +73,6 @@ class RetroSettingsConfigurable : Configurable {
                         }
                     }
                 }
-            }
-
-            group("Vocabulary") {
-                row("Flag vocabulary:") { cell(vocabCombo) }
-                row { comment("Teams choose a flag vocabulary; all four map to the same 4 universal categories.") }
             }
 
             group("Editor integration") {
@@ -104,7 +94,6 @@ class RetroSettingsConfigurable : Configurable {
         val s = RetroSettings.getInstance()
         return backendUrlField.text != s.backendUrl ||
             teamIdField.text != s.teamId ||
-            (vocabCombo.selectedItem as? String) != s.vocabularyMode ||
             inlayHintsToggle.isSelected != s.showInlayHints ||
             gutterIconsToggle.isSelected != s.showGutterIcons ||
             hotspotInspectionToggle.isSelected != s.enableHotspotInspection ||
@@ -116,7 +105,6 @@ class RetroSettingsConfigurable : Configurable {
         val s = RetroSettings.getInstance()
         s.backendUrl = backendUrlField.text.trim().trimEnd('/')
         s.teamId = teamIdField.text.trim()
-        s.vocabularyMode = (vocabCombo.selectedItem as? String) ?: "work-reflection"
         s.showInlayHints = inlayHintsToggle.isSelected
         s.showGutterIcons = gutterIconsToggle.isSelected
         s.enableHotspotInspection = hotspotInspectionToggle.isSelected
@@ -128,7 +116,6 @@ class RetroSettingsConfigurable : Configurable {
         val s = RetroSettings.getInstance()
         backendUrlField.text = s.backendUrl
         teamIdField.text = s.teamId
-        vocabCombo.selectedItem = s.vocabularyMode
         inlayHintsToggle.isSelected = s.showInlayHints
         gutterIconsToggle.isSelected = s.showGutterIcons
         hotspotInspectionToggle.isSelected = s.enableHotspotInspection

@@ -7,12 +7,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ThemeToggle } from "./theme-toggle";
+
 import { UserMenu } from "@/components/auth/user-menu";
 import { cn } from "@/lib/cn";
 import type { WsStatus } from "@/lib/ws";
+import { Menu, X } from "lucide-react";
 
-export function Topbar({ wsStatus }: { wsStatus: WsStatus }) {
+export function Topbar({
+  wsStatus,
+  onMobileMenuToggle,
+  mobileMenuOpen,
+}: {
+  wsStatus: WsStatus;
+  onMobileMenuToggle?: () => void;
+  mobileMenuOpen?: boolean;
+}) {
   useTeams();
   const teams = useTeamStore((s) => s.teams);
   const currentTeamId = useTeamStore((s) => s.currentTeamId);
@@ -22,6 +31,20 @@ export function Topbar({ wsStatus }: { wsStatus: WsStatus }) {
 
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur-lg">
+      {/* Mobile hamburger */}
+      {onMobileMenuToggle && (
+        <button
+          className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted lg:hidden"
+          onClick={onMobileMenuToggle}
+          aria-label="Toggle menu"
+        >
+          {mobileMenuOpen ? (
+            <X className="h-5 w-5" />
+          ) : (
+            <Menu className="h-5 w-5" />
+          )}
+        </button>
+      )}
       <div className="flex items-center gap-3 min-w-0">
         {teams.length > 0 ? (
           <Select
@@ -63,7 +86,6 @@ export function Topbar({ wsStatus }: { wsStatus: WsStatus }) {
       </div>
 
       <div className="ml-auto flex items-center gap-1">
-        <ThemeToggle />
         <UserMenu />
       </div>
     </header>

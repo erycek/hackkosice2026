@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Check, KeyRound } from "lucide-react";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
+// Theme toggle removed — dark mode only
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { toast } from "sonner";
 
@@ -91,9 +91,7 @@ export function DeviceApprove() {
 
   return (
     <div className="flex min-h-screen flex-col grain-bg">
-      <nav className="flex items-center justify-end p-6">
-        <ThemeToggle />
-      </nav>
+      <nav className="flex items-center justify-end p-6" />
       <div className="flex flex-1 items-center justify-center px-6 pb-20">
         <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-10 shadow-xl">
           {approved ? (

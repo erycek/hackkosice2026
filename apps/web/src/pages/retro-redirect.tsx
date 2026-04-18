@@ -21,8 +21,9 @@ export function RetroRedirect() {
 
   if (sprintQ.isLoading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <p className="text-sm text-muted-foreground">Loading sprint data…</p>
       </div>
     );
   }

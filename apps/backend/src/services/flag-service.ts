@@ -8,17 +8,18 @@ import type {
   UpdateFlagRequest,
 } from "@retroscope/protocol";
 import { getDb } from "../db/index.js";
-import { flags, type FlagRow } from "../db/schema.js";
+import { flags, users, type FlagRow } from "../db/schema.js";
 import { isMember } from "./team-service.js";
 import { publish, teamChannel } from "../ws/hub.js";
 
-function rowToFlag(row: FlagRow): Flag {
+function rowToFlag(row: FlagRow, authorName?: string | null): Flag {
   const created = row.createdAt.toISOString();
   return {
     id: row.id,
     sprint_id: row.sprintId ?? null,
     team_id: row.teamId,
     author_id: row.authorId ?? null,
+    author_name: authorName ?? null,
     category: row.category as FlagCategory,
     label: row.label,
     note: row.note,
@@ -138,11 +139,15 @@ export async function listFlags(req: ListFlagsRequest): Promise<Flag[]> {
   if (req.category) conds.push(eq(flags.category, req.category));
   if (req.author_id) conds.push(eq(flags.authorId, req.author_id));
   const rows = await db
-    .select()
+    .select({
+      flag: flags,
+      authorName: users.name,
+    })
     .from(flags)
+    .leftJoin(users, eq(flags.authorId, users.id))
     .where(and(...conds))
     .orderBy(desc(flags.createdAt));
-  return rows.map(rowToFlag);
+  return rows.map((r) => rowToFlag(r.flag, r.authorName));
 }
 
 // ---- WS handlers (thin wrappers that verify team membership) ----

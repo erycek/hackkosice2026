@@ -10,7 +10,7 @@ export function Settings() {
   const navigate = useNavigate();
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 p-6 lg:p-8">
+    <div className="w-full space-y-6 p-6 lg:p-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">

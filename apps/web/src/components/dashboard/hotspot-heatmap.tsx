@@ -59,12 +59,12 @@ function shorten(path: string): string {
 
 export function HotspotHeatmap({
   flags,
-  selectedFile,
+  selectedFile = null,
   onSelect,
 }: {
   flags: Flag[];
-  selectedFile: string | null;
-  onSelect: (file: string | null) => void;
+  selectedFile?: string | null;
+  onSelect?: (file: string | null) => void;
 }) {
   const teamName = useTeamStore(
     (s) => s.teams.find((t) => t.id === s.currentTeamId)?.name ?? null,
@@ -86,7 +86,7 @@ export function HotspotHeatmap({
             variant="ghost"
             size="sm"
             className="h-7 text-xs"
-            onClick={() => onSelect(null)}
+            onClick={() => onSelect?.(null)}
           >
             <X className="h-3 w-3" />
             Clear filter
@@ -116,7 +116,7 @@ export function HotspotHeatmap({
               >
                 <button
                   onClick={() =>
-                    onSelect(isSelected ? null : row.filePath)
+                    onSelect?.(isSelected ? null : row.filePath)
                   }
                   className={cn(
                     "group flex w-full items-center gap-3 rounded-lg border border-transparent px-2 py-2 text-left transition-colors",

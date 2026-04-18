@@ -22,6 +22,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
 import com.retroscope.auth.AuthService
+import com.retroscope.RetroScopePlugin
 import com.retroscope.model.Flag
 import com.retroscope.model.FlagCategory
 import com.retroscope.model.Team
@@ -114,38 +115,43 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
      * mode, keyboard focus) for free — same pattern as the Git log filter,
      * Run tool window, etc.
      */
-    private val categoryActions: List<ToggleAction> =
-        FlagCategory.values().map { cat -> makeCategoryToggleAction(cat) }
 
-    private fun makeCategoryToggleAction(cat: FlagCategory): ToggleAction =
-        object : ToggleAction() {
-            init {
-                // Force icon + TEXT in the toolbar (default is icon-only for
-                // ActionToolbar). This is the platform-supported way to make
-                // actions show their label alongside the icon.
-                templatePresentation.putClientProperty(SHOW_TEXT_IN_TOOLBAR_KEY, true)
-            }
-            override fun isSelected(e: AnActionEvent): Boolean = cat in enabledCategories
-            override fun setSelected(e: AnActionEvent, state: Boolean) {
-                if (state) enabledCategories.add(cat) else enabledCategories.remove(cat)
+    private val categoryChips = mutableMapOf<FlagCategory, javax.swing.JToggleButton>()
+
+    private fun buildCategoryChip(cat: FlagCategory): javax.swing.JToggleButton {
+        val color = RetroIcons.colorFor(cat)
+        return javax.swing.JToggleButton(RetroIcons.shortLabel(cat)).apply {
+            isSelected = true
+            font = JBFont.small().asBold()
+            isFocusPainted = false
+            border = JBUI.Borders.empty(4, 10)
+            isOpaque = true
+            foreground = color
+            background = JBColor(0xF0F2F5, 0x2D2F33)
+            addActionListener {
+                if (isSelected) enabledCategories.add(cat) else enabledCategories.remove(cat)
+                updateChipAppearance(this, cat)
                 rebuildFlagList()
+                refreshCategoryChipCounts()
             }
-            override fun update(e: AnActionEvent) {
-                super.update(e)
-                val count = flagStore.snapshot().count { it.category == cat }
-                e.presentation.text = "${RetroIcons.shortLabel(cat)}  $count"
-                e.presentation.icon = RetroIcons.forCategory(cat)
-                e.presentation.description = RetroIcons.displayName(cat)
-                e.presentation.putClientProperty(SHOW_TEXT_IN_TOOLBAR_KEY, true)
-            }
-            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+            categoryChips[cat] = this
         }
+    }
 
-    private val filterToolbar: ActionToolbar by lazy {
-        val group = DefaultActionGroup().apply { categoryActions.forEach { add(it) } }
-        ActionManager.getInstance()
-            .createActionToolbar("RetroScope.FlagFilter", group, true)
-            .also { it.targetComponent = this }
+    private fun updateChipAppearance(chip: javax.swing.JToggleButton, cat: FlagCategory) {
+        val color = RetroIcons.colorFor(cat)
+        val count = flagStore.snapshot().count { it.category == cat }
+        chip.text = "${RetroIcons.shortLabel(cat)}  $count"
+        if (chip.isSelected) {
+            chip.foreground = color
+            chip.background = JBColor(
+                java.awt.Color(color.red, color.green, color.blue, 25),
+                java.awt.Color(color.red, color.green, color.blue, 40),
+            )
+        } else {
+            chip.foreground = JBColor.GRAY
+            chip.background = JBColor(0xF0F2F5, 0x2D2F33)
+        }
     }
 
     // Vertical stack of flag cards (replaces the old tree view).
@@ -159,6 +165,9 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
     }
     private val centerCard = JPanel(BorderLayout())
     private val emptyState = buildEmptyState()
+
+    /* ---------- action items ---------- */
+    private var actionItems: List<com.retroscope.model.ActionItem> = emptyList()
 
     /* ---------- team-selection card state ---------- */
     private val teamContent = JPanel(BorderLayout())
@@ -236,9 +245,39 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
                 ws.connect()
                 sprintState.refreshAsync()
                 vocab.refreshAsync()
-                rebuildFlagList()
-                refreshSprintCard()
-                refreshCategoryChipCounts()
+                // Fetch flags + action items from backend, then rebuild UI
+                ApplicationManager.getApplication().executeOnPooledThread {
+                    try {
+                        val flagResp = BackendClient.getInstance()
+                            .listFlagsForCurrentSprint(settings.teamId)
+                        val aiResp = BackendClient.getInstance()
+                            .listActionItems(settings.teamId)
+                        ApplicationManager.getApplication().invokeLater {
+                            flagStore.replaceAll(flagResp.flags)
+                            actionItems = aiResp.action_items.filter {
+                                it.state == "open" || it.state == "in_progress"
+                            }
+                            rebuildFlagList()
+                            refreshSprintCard()
+                            refreshCategoryChipCounts()
+                        }
+                    } catch (t: Throwable) {
+                        RetroScopePlugin.LOG.warn("Data fetch failed: ${t.message}")
+                        // If 401/403 the session is stale — force re-login
+                        val isAuthError = t.message?.contains("401") == true ||
+                            t.message?.contains("403") == true
+                        ApplicationManager.getApplication().invokeLater {
+                            if (isAuthError) {
+                                auth.signOut()
+                                settings.teamId = ""
+                            } else {
+                                rebuildFlagList()
+                                refreshSprintCard()
+                                refreshCategoryChipCounts()
+                            }
+                        }
+                    }
+                }
             }
         }
         // CardLayout doesn't always force an immediate repaint after show() —
@@ -523,12 +562,13 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
     }
 
     private fun buildFilterBar(): JPanel {
-        val filterBar = JPanel(BorderLayout()).apply {
-            border = JBUI.Borders.empty(4, 6)
+        val filterBar = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 4)).apply {
+            border = JBUI.Borders.empty(2, 6)
             alignmentX = Component.LEFT_ALIGNMENT
-            // Toolbar sizes itself via preferredSize — no maxHeight cap.
         }
-        filterBar.add(filterToolbar.component, BorderLayout.CENTER)
+        FlagCategory.values().forEach { cat ->
+            filterBar.add(buildCategoryChip(cat))
+        }
         return filterBar
     }
 
@@ -650,19 +690,112 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
 
         flagListPanel.removeAll()
         centerCard.removeAll()
-        if (filtered.isEmpty()) {
+
+        val hasContent = filtered.isNotEmpty() || actionItems.isNotEmpty()
+        if (!hasContent) {
             centerCard.add(emptyState, BorderLayout.CENTER)
         } else {
-            filtered.forEach { flag ->
-                flagListPanel.add(buildFlagCard(flag))
-                flagListPanel.add(Box.createVerticalStrut(8))
+            // Action items section
+            if (actionItems.isNotEmpty()) {
+                flagListPanel.add(buildSectionHeader(
+                    "Action items",
+                    "${actionItems.size} open"
+                ))
+                flagListPanel.add(Box.createVerticalStrut(4))
+                actionItems.forEach { item ->
+                    flagListPanel.add(buildActionItemCard(item))
+                    flagListPanel.add(Box.createVerticalStrut(6))
+                }
+                flagListPanel.add(Box.createVerticalStrut(12))
             }
-            // Vertical glue keeps cards top-aligned when the list is short.
+
+            // Flags section
+            if (filtered.isNotEmpty()) {
+                flagListPanel.add(buildSectionHeader(
+                    "Flags",
+                    "${filtered.size} this sprint"
+                ))
+                flagListPanel.add(Box.createVerticalStrut(4))
+                filtered.forEach { flag ->
+                    flagListPanel.add(buildFlagCard(flag))
+                    flagListPanel.add(Box.createVerticalStrut(8))
+                }
+            }
+
             flagListPanel.add(Box.createVerticalGlue())
             centerCard.add(flagListScroll, BorderLayout.CENTER)
         }
         centerCard.revalidate()
         centerCard.repaint()
+    }
+
+    private fun buildSectionHeader(title: String, subtitle: String): JPanel {
+        return JPanel(BorderLayout()).apply {
+            isOpaque = false
+            alignmentX = Component.LEFT_ALIGNMENT
+            maximumSize = Dimension(Int.MAX_VALUE, 24)
+            add(JBLabel(title).apply {
+                font = JBFont.regular().asBold().deriveFont(11f)
+                foreground = JBColor.GRAY
+            }, BorderLayout.WEST)
+            add(JBLabel(subtitle).apply {
+                font = JBFont.small()
+                foreground = JBColor(0x999999, 0x666666)
+            }, BorderLayout.EAST)
+        }
+    }
+
+    private fun buildActionItemCard(item: com.retroscope.model.ActionItem): JPanel {
+        val stateColor = when (item.state) {
+            "in_progress" -> java.awt.Color(0x61AFEF) // learning blue
+            "completed" -> java.awt.Color(0x98C379)   // positive green
+            else -> java.awt.Color(0xE06C75)          // attention red for open
+        }
+        return JPanel().apply {
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            alignmentX = Component.LEFT_ALIGNMENT
+            border = BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 3, 0, 0, stateColor),
+                JBUI.Borders.empty(6, 10),
+            )
+            background = JBColor(0xF0F2F5, 0x2D2F33)
+            isOpaque = true
+            maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+
+            // Header: title + state badge
+            val header = JPanel(BorderLayout()).apply {
+                isOpaque = false
+                alignmentX = Component.LEFT_ALIGNMENT
+            }
+            header.add(JBLabel(item.title).apply {
+                font = JBFont.regular().asBold()
+            }, BorderLayout.CENTER)
+            header.add(JBLabel(item.state.replace("_", " ")).apply {
+                font = JBFont.small()
+                foreground = stateColor
+            }, BorderLayout.EAST)
+            add(header)
+
+            // Description
+            item.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                add(Box.createVerticalStrut(4))
+                add(JBLabel("<html><div>${escapeHtml(desc.take(120))}${if (desc.length > 120) "…" else ""}</div></html>").apply {
+                    alignmentX = Component.LEFT_ALIGNMENT
+                    font = JBFont.small()
+                    foreground = JBColor.GRAY
+                })
+            }
+
+            // External ref
+            item.external_ref?.takeIf { it.isNotBlank() }?.let { ref ->
+                add(Box.createVerticalStrut(2))
+                add(JBLabel(ref).apply {
+                    alignmentX = Component.LEFT_ALIGNMENT
+                    font = JBFont.small()
+                    foreground = JBColor(0x6699CC, 0x5599BB)
+                })
+            }
+        }
     }
 
     /**
@@ -712,6 +845,16 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
             card.add(JBLabel("<html><div>${escapeHtml(note)}</div></html>").apply {
                 alignmentX = Component.LEFT_ALIGNMENT
                 font = JBFont.regular()
+            })
+        }
+
+        // Author
+        flag.author_name?.takeIf { it.isNotBlank() }?.let { name ->
+            card.add(Box.createVerticalStrut(4))
+            card.add(JBLabel("— $name").apply {
+                alignmentX = Component.LEFT_ALIGNMENT
+                font = JBFont.small()
+                foreground = JBColor.GRAY
             })
         }
 
@@ -882,13 +1025,8 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         refreshCategoryChipCounts()
     }
 
-    /**
-     * Re-run each ToggleAction's `update()` to recompute its label + count.
-     * This is the idiomatic way to refresh an IntelliJ ActionToolbar when
-     * external state (here: FlagStore counts, vocab labels) changes.
-     */
     private fun refreshCategoryChipCounts() {
-        filterToolbar.updateActionsImmediately()
+        categoryChips.forEach { (cat, chip) -> updateChipAppearance(chip, cat) }
     }
 
     /**
@@ -946,16 +1084,5 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         private const val CARD_TEAM = "team"
         private const val CARD_MAIN = "main"
 
-        /**
-         * IntelliJ's toolbar renderer reads a Boolean client-property named
-         * "SHOW_TEXT_IN_TOOLBAR" off a Presentation to decide whether to
-         * render the action's text next to its icon. The platform exposes a
-         * canonical `ActionUtil.SHOW_TEXT_IN_TOOLBAR` in newer builds but
-         * it's not on 2024.2's API surface — defining our own Key with the
-         * same well-known name works identically at runtime because the
-         * renderer looks up the property by the Key's *name*, not identity.
-         */
-        private val SHOW_TEXT_IN_TOOLBAR_KEY: Key<Boolean> =
-            Key.create("SHOW_TEXT_IN_TOOLBAR")
     }
 }

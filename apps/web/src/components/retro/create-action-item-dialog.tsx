@@ -33,17 +33,27 @@ export function CreateActionItemDialog({
   teamId,
   sprintId,
   flags,
+  prefillTitle,
+  prefillFlagIds,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   teamId: string;
   sprintId: string;
   flags: Flag[];
+  prefillTitle?: string;
+  prefillFlagIds?: string[];
 }) {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(
+    new Set(prefillFlagIds ?? []),
+  );
   const form = useForm<FormValues>({
     resolver: zodResolver(FormSchema),
-    defaultValues: { title: "", description: "", external_ref: "" },
+    defaultValues: {
+      title: prefillTitle ?? "",
+      description: "",
+      external_ref: "",
+    },
   });
   const create = useCreateActionItem();
 

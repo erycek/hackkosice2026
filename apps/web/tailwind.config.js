@@ -54,11 +54,11 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        // Flag category colors
-        attention: "hsl(var(--attention))",
-        learning: "hsl(var(--learning))",
-        positive: "hsl(var(--positive))",
-        discussion: "hsl(var(--discussion))",
+        // Flag category colors — use <alpha-value> so Tailwind /opacity works
+        attention: "hsl(var(--attention) / <alpha-value>)",
+        learning: "hsl(var(--learning) / <alpha-value>)",
+        positive: "hsl(var(--positive) / <alpha-value>)",
+        discussion: "hsl(var(--discussion) / <alpha-value>)",
       },
       borderRadius: {
         lg: "var(--radius)",

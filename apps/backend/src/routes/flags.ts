@@ -95,9 +95,25 @@ export async function flagRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/flags", async (req, reply) => {
     const q = req.query as Record<string, string | undefined>;
+
+    // The plugin sends `sprint=current` instead of a UUID sprint_id.
+    // Resolve it to the actual active sprint for this team.
+    let sprintId = q.sprint_id ?? null;
+    if (q.sprint === "current" && q.team_id) {
+      const db = (await import("../db/index.js")).getDb();
+      const { sprints } = await import("../db/schema.js");
+      const { eq: eqOp, and: andOp } = await import("drizzle-orm");
+      const [active] = await db
+        .select({ id: sprints.id })
+        .from(sprints)
+        .where(andOp(eqOp(sprints.teamId, q.team_id), eqOp(sprints.state, "active")))
+        .limit(1);
+      sprintId = active?.id ?? null;
+    }
+
     const parsed = ListFlagsRequestSchema.safeParse({
       team_id: q.team_id,
-      sprint_id: q.sprint_id,
+      sprint_id: sprintId,
       category: q.category,
       author_id: q.author_id,
     });
