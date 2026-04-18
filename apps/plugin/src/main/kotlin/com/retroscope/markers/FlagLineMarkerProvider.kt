@@ -12,6 +12,7 @@ import com.retroscope.state.FlagStore
 import com.retroscope.ui.RetroIcons
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.psiUtil.containingClassOrObject
 import javax.swing.Icon
 
 /**

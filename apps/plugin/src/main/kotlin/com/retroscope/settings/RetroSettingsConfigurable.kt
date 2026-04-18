@@ -9,9 +9,6 @@ import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.openapi.actionSystem.ActionManager
-import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.openapi.actionSystem.DataContext
-import com.intellij.openapi.actionSystem.ActionUiKind
 import com.retroscope.auth.AuthService
 import com.retroscope.net.BackendClient
 import javax.swing.JComboBox
@@ -75,15 +72,8 @@ class RetroSettingsConfigurable : Configurable {
                             // Delegate to the registered SignInAction so we share one code path.
                             val action = ActionManager.getInstance().getAction("RetroScope.SignIn")
                             if (action != null) {
-                                val event = AnActionEvent.createEvent(
-                                    action,
-                                    DataContext.EMPTY_CONTEXT,
-                                    null,
-                                    "RetroScopeSettings",
-                                    ActionUiKind.NONE,
-                                    null,
-                                )
-                                action.actionPerformed(event)
+                                ActionManager.getInstance()
+                                    .tryToExecute(action, null, null, "RetroScopeSettings", true)
                             }
                         }
                     }

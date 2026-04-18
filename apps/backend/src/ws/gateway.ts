@@ -72,30 +72,20 @@ export async function registerWsGateway(app: FastifyInstance): Promise<void> {
 
       const subscriptions = new Map<string, () => Promise<void>>(); // teamId -> unsubscribe
       let alive = true;
-      let awaitingPong = false;
+      let pongTimeout: ReturnType<typeof setTimeout> | null = null;
 
       const heartbeat = setInterval(() => {
         if (!alive) return;
-        if (awaitingPong) {
-          // no pong within window -> kill
-          try {
-            rawSocket.terminate();
-          } catch {
-            /* ignore */
-          }
+        if (pongTimeout) {
+          // previous ping never got a pong — kill the connection
+          try { rawSocket.terminate(); } catch { /* ignore */ }
           return;
         }
         try {
           rawSocket.ping();
-          awaitingPong = true;
-          setTimeout(() => {
-            if (awaitingPong) {
-              try {
-                rawSocket.terminate();
-              } catch {
-                /* ignore */
-              }
-            }
+          pongTimeout = setTimeout(() => {
+            pongTimeout = null;
+            try { rawSocket.terminate(); } catch { /* ignore */ }
           }, HEARTBEAT_TIMEOUT_MS);
         } catch {
           /* ignore */
@@ -103,7 +93,10 @@ export async function registerWsGateway(app: FastifyInstance): Promise<void> {
       }, HEARTBEAT_INTERVAL_MS);
 
       rawSocket.on("pong", () => {
-        awaitingPong = false;
+        if (pongTimeout) {
+          clearTimeout(pongTimeout);
+          pongTimeout = null;
+        }
       });
 
       rawSocket.on("message", async (raw) => {
@@ -202,6 +195,7 @@ export async function registerWsGateway(app: FastifyInstance): Promise<void> {
       rawSocket.on("close", async () => {
         alive = false;
         clearInterval(heartbeat);
+        if (pongTimeout) { clearTimeout(pongTimeout); pongTimeout = null; }
         for (const [teamId, clean] of subscriptions) {
           try {
             await clean();

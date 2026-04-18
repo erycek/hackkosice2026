@@ -1,41 +1,36 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
-    id("java")
-    kotlin("jvm") version "1.9.25"
-    kotlin("plugin.serialization") version "1.9.25"
-    id("org.jetbrains.intellij.platform") version "2.1.0"
+    id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("org.jetbrains.intellij.platform")
 }
 
 group = providers.gradleProperty("pluginGroup").get()
 version = providers.gradleProperty("pluginVersion").get()
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
 }
 
-repositories {
-    mavenCentral()
-    intellijPlatform {
-        defaultRepositories()
-    }
-}
+// Repositories are declared at the settings level (settings.gradle.kts
+// -> dependencyResolutionManagement). Do not redeclare here.
 
 dependencies {
+    // Kotlin 2.1.x + kotlinx-serialization 1.7.x are mutually compatible.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
 
     intellijPlatform {
         intellijIdeaCommunity(providers.gradleProperty("platformVersion").get())
-        bundledPlugins("com.intellij.java", "Git4Idea")
-
-        instrumentationTools()
+        bundledPlugins("com.intellij.java", "Git4Idea", "org.jetbrains.kotlin")
         testFramework(TestFrameworkType.Platform)
     }
 }
 
 intellijPlatform {
     pluginConfiguration {
+        // Single source of truth for the IDE version range.
+        // patchPluginXml reads these values automatically.
         ideaVersion {
             sinceBuild = "242"
             untilBuild = "243.*"
@@ -44,15 +39,6 @@ intellijPlatform {
 }
 
 tasks {
-    wrapper {
-        gradleVersion = "8.10"
-    }
-
-    patchPluginXml {
-        sinceBuild = "242"
-        untilBuild = "243.*"
-    }
-
     test {
         useJUnitPlatform()
     }

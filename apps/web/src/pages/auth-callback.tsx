@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { handleGoogleCallback } from "@/lib/google-oauth";
 import { useAuthStore } from "@/stores/auth-store";
@@ -12,26 +12,30 @@ export function AuthCallback() {
   const setSession = useAuthStore((s) => s.setSession);
   const [error, setError] = useState<string | null>(null);
 
+  // React 18 Strict Mode mounts effects twice in dev. The OAuth exchange is
+  // idempotent-unfriendly: handleGoogleCallback deletes the PKCE stash from
+  // sessionStorage on the first run, so the second run throws "Sign-in session
+  // expired". A cross-render ref guarantees we fire the exchange exactly once.
+  const exchanged = useRef(false);
+
   useEffect(() => {
-    let cancelled = false;
+    if (exchanged.current) return;
+    exchanged.current = true;
     (async () => {
       try {
         const { session, next } = await handleGoogleCallback(location.search);
-        if (cancelled) return;
         setSession(session);
         toast.success(`Welcome, ${session.user.name || session.user.email}`);
         navigate(next, { replace: true });
       } catch (e) {
-        if (cancelled) return;
         const msg = (e as Error).message;
         setError(msg);
         toast.error("Sign-in failed", { description: msg });
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [location.search, setSession, navigate]);
+    // Intentionally no deps — this runs once per mount sequence.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="flex min-h-screen items-center justify-center p-6 grain-bg">

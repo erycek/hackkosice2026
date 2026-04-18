@@ -16,17 +16,17 @@ function rowToFlag(row: FlagRow): Flag {
   const created = row.createdAt.toISOString();
   return {
     id: row.id,
-    sprint_id: row.sprintId ?? "",
+    sprint_id: row.sprintId ?? null,
     team_id: row.teamId,
-    author_id: row.authorId ?? "",
+    author_id: row.authorId ?? null,
     category: row.category as FlagCategory,
     label: row.label,
     note: row.note,
-    psi_path: row.psiPath ?? "",
+    psi_path: row.psiPath ?? null,
     file_path: row.filePath,
-    git_blob_sha: row.gitBlobSha ?? "",
-    line_start: row.lineStart ?? 0,
-    line_end: row.lineEnd ?? 0,
+    git_blob_sha: row.gitBlobSha ?? null,
+    line_start: row.lineStart ?? null,
+    line_end: row.lineEnd ?? null,
     created_at: created,
     updated_at: created,
     resolved_at: row.resolvedAt?.toISOString() ?? null,
@@ -120,7 +120,7 @@ export async function deleteFlag(
   const info = {
     flag_id: row.id,
     team_id: row.teamId,
-    sprint_id: row.sprintId ?? "",
+    sprint_id: row.sprintId ?? null,
   };
   await publish(teamChannel(row.teamId), {
     type: "flag:deleted",

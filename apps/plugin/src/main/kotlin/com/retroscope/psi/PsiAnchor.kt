@@ -15,6 +15,7 @@ import com.retroscope.RetroScopePlugin
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtFunction
 import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.psiUtil.containingClassOrObject
 
 /**
  * A stable reference to a code element — survives reformatting (doesn't pin to

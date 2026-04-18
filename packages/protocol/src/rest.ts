@@ -175,16 +175,16 @@ export type CloseSprintResponse = z.infer<typeof CloseSprintResponseSchema>;
 // =========================================================================
 
 export const CreateFlagRequestSchema = z.object({
-  sprint_id: z.string().uuid(),
+  sprint_id: z.string().uuid().nullable().optional(),
   team_id: z.string().uuid(),
   category: FlagCategorySchema,
   label: z.string().min(1),
-  note: z.string().nullable(),
-  psi_path: z.string(),
+  note: z.string().nullable().optional(),
+  psi_path: z.string().optional(),
   file_path: z.string(),
-  git_blob_sha: z.string(),
-  line_start: z.number().int().nonnegative(),
-  line_end: z.number().int().nonnegative(),
+  git_blob_sha: z.string().optional(),
+  line_start: z.number().int().nonnegative().optional(),
+  line_end: z.number().int().nonnegative().optional(),
 });
 export type CreateFlagRequest = z.infer<typeof CreateFlagRequestSchema>;
 

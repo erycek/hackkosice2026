@@ -11,6 +11,7 @@ import com.retroscope.state.FlagStore
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtVisitorVoid
+import org.jetbrains.kotlin.psi.psiUtil.containingClassOrObject
 
 class KotlinHotspotInspection : LocalInspectionTool() {
 

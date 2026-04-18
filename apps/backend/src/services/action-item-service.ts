@@ -15,7 +15,7 @@ function rowToActionItem(row: ActionItemRow): ActionItem {
   const iso = row.createdAt.toISOString();
   return {
     id: row.id,
-    sprint_id: row.sprintId ?? "",
+    sprint_id: row.sprintId ?? null,
     team_id: row.teamId,
     title: row.title,
     description: row.description,

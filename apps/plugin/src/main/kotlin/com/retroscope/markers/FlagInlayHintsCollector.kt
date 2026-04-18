@@ -13,6 +13,7 @@ import com.retroscope.model.FlagCategory
 import com.retroscope.settings.RetroSettings
 import com.retroscope.state.FlagStore
 import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.psiUtil.containingClassOrObject
 
 /**
  * Declarative inlay hints provider.

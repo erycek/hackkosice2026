@@ -28,6 +28,7 @@ class BackendClient {
 
     private val http: HttpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(10))
+        .version(HttpClient.Version.HTTP_1_1)
         .build()
 
     private val json = Json {
@@ -36,11 +37,13 @@ class BackendClient {
     }
 
     fun startDeviceFlow(): DeviceFlowStartResponse {
+        // Backend accepts no body; sending one with Content-Type: application/json
+        // can produce Fastify FST_ERR_CTP_INVALID_CONTENT_LENGTH when Java's
+        // HttpClient negotiates in ways Fastify doesn't like.
         val req = HttpRequest.newBuilder()
             .uri(URI.create("${backendUrl()}/auth/device/start"))
             .timeout(Duration.ofSeconds(15))
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString("{}"))
+            .POST(HttpRequest.BodyPublishers.noBody())
             .build()
         val body = send(req)
         return json.decodeFromString(DeviceFlowStartResponse.serializer(), body)

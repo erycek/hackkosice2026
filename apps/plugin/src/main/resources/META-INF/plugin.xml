@@ -106,9 +106,6 @@
         <!-- F9 (commit half): Check-in handler -->
         <checkinHandlerFactory implementation="com.retroscope.listeners.CommitHandlerFactory"/>
 
-        <!-- F10: Diff view integration -->
-        <diff.DiffExtension implementation="com.retroscope.diff.FlagDiffNotifier"/>
-
         <!-- Startup activity: wires F9 build listener, WS dispatch, initial fetch -->
         <postStartupActivity implementation="com.retroscope.startup.RetroStartupActivity"/>
     </extensions>

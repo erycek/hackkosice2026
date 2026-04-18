@@ -17,7 +17,15 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      "/auth": "http://localhost:3001",
+      "/auth": {
+        target: "http://localhost:3001",
+        // /auth/callback is a CLIENT-side React Router route (Google redirects
+        // here after OAuth consent). Returning a non-undefined value from
+        // `bypass` tells Vite to serve index.html instead of proxying.
+        bypass: (req) => {
+          if (req.url?.startsWith("/auth/callback")) return "/index.html";
+        },
+      },
       "/teams": "http://localhost:3001",
       "/sprints": "http://localhost:3001",
       "/flags": "http://localhost:3001",

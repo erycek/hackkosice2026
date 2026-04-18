@@ -115,7 +115,10 @@ class WsClient {
             RetroScopePlugin.LOG.info("WsClient: no team_id configured, skipping subscribe")
             return
         }
-        val payload = json.encodeToString(WsSubscribe.serializer(), WsSubscribe(team_id = teamId))
+        val payload = json.encodeToString(
+            WsSubscribe.serializer(),
+            WsSubscribe(payload = WsSubscribe.SubscribePayload(team_id = teamId)),
+        )
         ws.sendText(payload, true)
     }
 
@@ -146,7 +149,7 @@ class WsClient {
 
         override fun onOpen(webSocket: WebSocket) {
             RetroScopePlugin.LOG.info("WS open")
-            WebSocket.Listener.super.onOpen(webSocket)
+            webSocket.request(1)
         }
 
         override fun onText(ws: WebSocket, data: CharSequence, last: Boolean): CompletableFuture<*>? {
@@ -166,21 +169,21 @@ class WsClient {
                     RetroScopePlugin.LOG.warn("WS parse failed for: $msg", t)
                 }
             }
-            return WebSocket.Listener.super.onText(ws, data, last)
+            ws.request(1)
+            return null
         }
 
         override fun onClose(ws: WebSocket, statusCode: Int, reason: String): CompletableFuture<*>? {
             RetroScopePlugin.LOG.info("WS closed: $statusCode $reason")
             webSocket.compareAndSet(ws, null)
             scheduleReconnect()
-            return WebSocket.Listener.super.onClose(ws, statusCode, reason)
+            return null
         }
 
         override fun onError(ws: WebSocket, error: Throwable) {
             RetroScopePlugin.LOG.warn("WS error: ${error.message}")
             webSocket.compareAndSet(ws, null)
             scheduleReconnect()
-            WebSocket.Listener.super.onError(ws, error)
         }
     }
 
