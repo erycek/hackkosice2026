@@ -12,6 +12,7 @@ import com.retroscope.model.FlagListResponse
 import com.retroscope.model.FlagResponse
 import com.retroscope.model.SessionUser
 import com.retroscope.model.TeamListResponse
+import com.retroscope.model.VocabularyResponse
 import com.retroscope.settings.RetroSettings
 import kotlinx.serialization.json.Json
 import java.net.URI
@@ -73,6 +74,14 @@ class BackendClient {
         val req = authedGet("/teams")
         val body = send(req)
         return json.decodeFromString(TeamListResponse.serializer(), body)
+    }
+
+    /** Team's current vocabulary (label + category mapping). */
+    fun getVocabulary(teamId: String): VocabularyResponse {
+        val encoded = URLEncoder.encode(teamId, StandardCharsets.UTF_8)
+        val req = authedGet("/teams/$encoded/vocabulary")
+        val body = send(req)
+        return json.decodeFromString(VocabularyResponse.serializer(), body)
     }
 
     fun listFlagsForCurrentSprint(teamId: String): FlagListResponse {

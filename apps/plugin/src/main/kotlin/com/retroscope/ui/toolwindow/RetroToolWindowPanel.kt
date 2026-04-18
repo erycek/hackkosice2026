@@ -18,6 +18,7 @@ import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
 import com.retroscope.auth.AuthService
+import com.retroscope.flags.FlagCreationDialog
 import com.retroscope.model.Flag
 import com.retroscope.model.FlagCategory
 import com.retroscope.model.Team
@@ -26,6 +27,7 @@ import com.retroscope.net.WsClient
 import com.retroscope.settings.RetroSettings
 import com.retroscope.state.FlagStore
 import com.retroscope.state.SprintState
+import com.retroscope.state.VocabularyState
 import com.retroscope.ui.RetroIcons
 import java.awt.BorderLayout
 import java.awt.CardLayout
@@ -70,6 +72,7 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
     private val flagStore = FlagStore.getInstance(project)
     private val sprintState = SprintState.getInstance(project)
     private val settings = RetroSettings.getInstance()
+    private val vocab = VocabularyState.getInstance()
 
     /* ---------- filter state ---------- */
     private var textQuery: String = ""
@@ -98,11 +101,16 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
     }
     private val categoryToggles: Map<FlagCategory, JToggleButton> =
         FlagCategory.values().associateWith { cat ->
+            val accent = RetroIcons.colorFor(cat)
             JToggleButton(RetroIcons.forCategory(cat)).apply {
                 isSelected = true
                 text = RetroIcons.shortLabel(cat)
                 toolTipText = RetroIcons.displayName(cat)
-                margin = Insets(2, 6, 2, 6)
+                isFocusPainted = false
+                border = BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 2, 0, 0, accent),
+                    JBUI.Borders.empty(2, 6),
+                )
                 addActionListener {
                     if (isSelected) enabledCategories.add(cat) else enabledCategories.remove(cat)
                     rebuildTree()
@@ -159,6 +167,9 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
             sprintLabel.text = sprintState.sprint?.name?.let { "Sprint: $it" } ?: "No active sprint"
         }
     }
+    private val vocabListener: () -> Unit = {
+        ApplicationManager.getApplication().invokeLater { refreshCategoryChipLabels() }
+    }
 
     init {
         border = JBUI.Borders.empty()
@@ -187,6 +198,7 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         ws.addStateListener(wsStateListener)
         flagStore.addListener(flagListener)
         sprintState.addListener(sprintListener)
+        vocab.addListener(vocabListener)
 
         onAuthChanged()
     }
@@ -209,6 +221,7 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
                 cards.show(cardHost, CARD_MAIN)
                 ws.connect()
                 sprintState.refreshAsync()
+                vocab.refreshAsync()
                 rebuildTree()
             }
         }
@@ -519,6 +532,18 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
 
         val right = JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0))
         if (showRefresh) {
+            // "+ New flag" — opens the creation dialog without an editor, so
+            // Scope is forced to "Note only". Lets users log observations that
+            // aren't tied to a specific line of code (meetings, general
+            // process notes, discussion topics).
+            val newFlag = JButton("+ New flag", AllIcons.General.Add).apply {
+                toolTipText = "Create a flag that isn't tied to a specific line of code"
+                margin = Insets(2, 8, 2, 8)
+                addActionListener {
+                    FlagCreationDialog(project, editor = null, caret = null).show()
+                }
+            }
+            right.add(newFlag)
             val refresh = JButton(AllIcons.Actions.Refresh).apply {
                 toolTipText = "Refresh sprint + flags"
                 preferredSize = Dimension(26, 26)
@@ -655,9 +680,17 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         action.actionPerformed(event)
     }
 
+    private fun refreshCategoryChipLabels() {
+        for ((cat, btn) in categoryToggles) {
+            btn.text = RetroIcons.shortLabel(cat)
+            btn.toolTipText = RetroIcons.displayName(cat)
+        }
+    }
+
     override fun dispose() {
         auth.removeListener(authListener)
         flagStore.removeListener(flagListener)
+        vocab.removeListener(vocabListener)
     }
 
     /* ---------- data carriers ---------- */

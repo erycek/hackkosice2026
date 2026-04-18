@@ -11,10 +11,19 @@ import {
   teamMembers,
   teams,
   users,
+  vocabularies,
   type TeamMemberRow,
   type TeamRow,
 } from "../db/schema.js";
 import { publish, teamChannel } from "../ws/hub.js";
+
+/** Default vocabulary seeded with every new team. */
+const DEFAULT_VOCAB_CONFIG = {
+  friction: { label: "Friction", category: "attention" },
+  learned: { label: "Learned", category: "learning" },
+  win: { label: "Win", category: "positive" },
+  discuss: { label: "Discuss", category: "discussion" },
+} as const;
 
 // The SQL check constraint uses ('public', 'anonymous', 'pseudonymous') but
 // the protocol uses ('identified', 'team', 'anonymous'). We bridge the two
@@ -79,6 +88,24 @@ export async function createTeam(
       userId: creatorId,
       role: "admin",
     });
+    // Seed a default vocabulary so the team has "Friction / Learned / Win /
+    // Discuss" labels out of the box. The admin can edit these later via the
+    // Vocabulary admin page; every team always has exactly one active vocab.
+    const [vocab] = await tx
+      .insert(vocabularies)
+      .values({
+        teamId: inserted.id,
+        name: "Default",
+        mode: "work-reflection",
+        configJson: DEFAULT_VOCAB_CONFIG,
+      })
+      .returning();
+    if (vocab) {
+      await tx
+        .update(teams)
+        .set({ vocabularyId: vocab.id })
+        .where(eq(teams.id, inserted.id));
+    }
     return rowToTeam(inserted);
   });
 }

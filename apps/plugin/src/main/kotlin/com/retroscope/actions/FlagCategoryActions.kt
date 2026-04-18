@@ -5,9 +5,8 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.retroscope.auth.AuthService
-import com.retroscope.flags.FlagCreator
+import com.retroscope.flags.FlagCreationDialog
 import com.retroscope.model.FlagCategory
-import com.retroscope.psi.PsiAnchorFactory
 import com.retroscope.ui.RetroIcons
 
 /**
@@ -34,8 +33,9 @@ abstract class FlagCategoryActionBase(
         val editor = e.getData(CommonDataKeys.EDITOR) ?: return
         val project = e.getData(CommonDataKeys.PROJECT) ?: return
         val caret = editor.caretModel.primaryCaret
-        val anchor = PsiAnchorFactory.fromEditor(editor, caret, project) ?: return
-        FlagCreator.create(project, anchor, category)
+        // Open the rich dialog with the category pre-selected — the user can
+        // still change scope, add a note, or switch category before confirming.
+        FlagCreationDialog(project, editor, caret, category).show()
     }
 }
 

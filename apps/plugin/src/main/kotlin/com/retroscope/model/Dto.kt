@@ -121,6 +121,26 @@ data class Team(
 data class TeamListResponse(val teams: List<Team>)
 
 @Serializable
+data class VocabularyConfigEntry(
+    val label: String,
+    val category: FlagCategory,
+)
+
+@Serializable
+data class Vocabulary(
+    val id: String,
+    val team_id: String,
+    val name: String,
+    val mode: String,
+    val config_json: Map<String, VocabularyConfigEntry>,
+    val created_at: String,
+    val updated_at: String,
+)
+
+@Serializable
+data class VocabularyResponse(val vocabulary: Vocabulary? = null)
+
+@Serializable
 data class Sprint(
     val id: String,
     val team_id: String,

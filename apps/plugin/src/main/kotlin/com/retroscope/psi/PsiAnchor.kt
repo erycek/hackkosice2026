@@ -44,6 +44,69 @@ object PsiAnchorFactory {
         return fromElement(element, psiFile, editor, caret)
     }
 
+    /** Scope = just the caret line. Useful for "highlight this line" flags. */
+    fun forLine(editor: Editor, caret: Caret, project: Project): PsiAnchor? {
+        val psiFile = PsiDocumentManager.getInstance(project).getPsiFile(editor.document)
+            ?: return null
+        val vf = psiFile.virtualFile ?: return null
+        val filePath = vcsRelativePath(project, vf) ?: vf.path
+        val line = editor.document.getLineNumber(caret.offset) + 1
+        return PsiAnchor(
+            filePath = filePath,
+            psiPath = null,
+            lineStart = line,
+            lineEnd = line,
+            gitBlobSha = safeBlobSha(project, vf),
+        )
+    }
+
+    /** Scope = the enclosing method / function (Java or Kotlin). */
+    fun forEnclosingMethod(editor: Editor, caret: Caret, project: Project): PsiAnchor? {
+        val psiFile = PsiDocumentManager.getInstance(project).getPsiFile(editor.document)
+            ?: return null
+        val el = psiFile.findElementAt(caret.offset) ?: return null
+        val method = PsiTreeUtil.getParentOfType(el, PsiMethod::class.java, false)
+            ?: PsiTreeUtil.getParentOfType(el, KtNamedFunction::class.java, false)
+            ?: PsiTreeUtil.getParentOfType(el, KtFunction::class.java, false)
+            ?: return null
+        return fromElement(method, psiFile, editor, caret)
+    }
+
+    /** Scope = the enclosing class / object. */
+    fun forEnclosingClass(editor: Editor, caret: Caret, project: Project): PsiAnchor? {
+        val psiFile = PsiDocumentManager.getInstance(project).getPsiFile(editor.document)
+            ?: return null
+        val el = psiFile.findElementAt(caret.offset) ?: return null
+        val cls = PsiTreeUtil.getParentOfType(el, PsiClass::class.java, false)
+            ?: PsiTreeUtil.getParentOfType(el, KtClassOrObject::class.java, false)
+            ?: return null
+        return fromElement(cls, psiFile, editor, caret)
+    }
+
+    /** Scope = whole file; psiPath is null, no line range. */
+    fun forFile(editor: Editor, project: Project): PsiAnchor? {
+        val psiFile = PsiDocumentManager.getInstance(project).getPsiFile(editor.document)
+            ?: return null
+        val vf = psiFile.virtualFile ?: return null
+        val filePath = vcsRelativePath(project, vf) ?: vf.path
+        return PsiAnchor(
+            filePath = filePath,
+            psiPath = null,
+            lineStart = 1,
+            lineEnd = 1,
+            gitBlobSha = safeBlobSha(project, vf),
+        )
+    }
+
+    /** Scope = no code at all. file_path is empty — sentinel for "note only". */
+    fun noCode(): PsiAnchor = PsiAnchor(
+        filePath = "",
+        psiPath = null,
+        lineStart = 1,
+        lineEnd = 1,
+        gitBlobSha = null,
+    )
+
     fun fromElement(
         element: PsiElement,
         psiFile: PsiFile? = element.containingFile,

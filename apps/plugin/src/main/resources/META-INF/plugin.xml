@@ -28,6 +28,7 @@
         <applicationService serviceImplementation="com.retroscope.net.BackendClient"/>
         <applicationService serviceImplementation="com.retroscope.net.WsClient"/>
         <applicationService serviceImplementation="com.retroscope.settings.RetroSettings"/>
+        <applicationService serviceImplementation="com.retroscope.state.VocabularyState"/>
 
         <!-- Project services -->
         <projectService serviceImplementation="com.retroscope.state.FlagStore"/>
