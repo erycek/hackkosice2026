@@ -7,12 +7,13 @@ type Listener = (msg: ServerMessage) => void;
 type StatusListener = (s: WsStatus) => void;
 
 const BACKEND_URL =
-  (import.meta.env.VITE_BACKEND_URL as string | undefined) ??
-  "http://localhost:3001";
+  (import.meta.env.VITE_BACKEND_URL as string | undefined) ?? "";
 
 function wsUrl(token: string): string {
-  // Convert http(s)://host → ws(s)://host/ws?token=…
-  const u = new URL(BACKEND_URL);
+  // Empty BACKEND_URL → use current origin (Vite proxies /ws to backend).
+  // Non-empty → explicit host (deployed envs).
+  const base = BACKEND_URL || window.location.origin;
+  const u = new URL(base);
   const proto = u.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${u.host}/ws?token=${encodeURIComponent(token)}`;
 }

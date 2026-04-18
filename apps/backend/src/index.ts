@@ -42,7 +42,24 @@ async function buildApp() {
 
   await app.register(cookie, {});
   await app.register(cors, {
-    origin: cfg.WEB_ORIGIN,
+    // Accept the configured WEB_ORIGIN plus any localhost / 127.0.0.1 origin
+    // in dev, so colleagues whose Vite falls back to :5174 (port in use) or
+    // who happen to hit 127.0.0.1 instead of localhost don't get CORS-blocked.
+    // In production, set WEB_ORIGIN and leave NODE_ENV != development.
+    origin: (origin, cb) => {
+      // Same-origin / curl requests have no Origin header; always allow.
+      if (!origin) return cb(null, true);
+      if (origin === cfg.WEB_ORIGIN) return cb(null, true);
+      if (cfg.NODE_ENV === "development") {
+        try {
+          const host = new URL(origin).hostname;
+          if (host === "localhost" || host === "127.0.0.1") return cb(null, true);
+        } catch {
+          // fall through
+        }
+      }
+      cb(new Error(`CORS: origin ${origin} not allowed`), false);
+    },
     credentials: true,
   });
 

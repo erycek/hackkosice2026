@@ -1,8 +1,12 @@
 import { useAuthStore } from "@/stores/auth-store";
 
+// In dev, leave empty to issue same-origin requests — Vite's proxy
+// (vite.config.ts) forwards /auth, /teams, /flags, etc. to the backend.
+// Same-origin means no CORS preflight, no port drift, no credentials-include
+// complications. Override VITE_BACKEND_URL only in deployed builds where the
+// API lives on a different host.
 const BACKEND_URL =
-  (import.meta.env.VITE_BACKEND_URL as string | undefined) ??
-  "http://localhost:3001";
+  (import.meta.env.VITE_BACKEND_URL as string | undefined) ?? "";
 
 export type ApiError = {
   status: number;
