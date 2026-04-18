@@ -91,6 +91,103 @@ function writeComments(actionItemId: string, comments: Comment[]) {
   }
 }
 
+function ResolveActions({
+  item,
+  changeState,
+}: {
+  item: ActionItem;
+  changeState: (s: ActionItemState, note?: string) => Promise<void>;
+}) {
+  const [resolving, setResolving] = useState(false);
+  const [note, setNote] = useState("");
+
+  if (item.state === "completed") {
+    return (
+      <div className="mt-2">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-6 gap-1 px-2 text-[11px]"
+          onClick={() => changeState("open")}
+        >
+          Reopen
+        </Button>
+      </div>
+    );
+  }
+
+  if (resolving) {
+    return (
+      <div className="mt-2 space-y-2">
+        <Input
+          placeholder="Resolution note (optional)"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          className="h-7 text-xs"
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              changeState("completed", note.trim() || undefined);
+              setResolving(false);
+              setNote("");
+            }
+            if (e.key === "Escape") {
+              setResolving(false);
+              setNote("");
+            }
+          }}
+        />
+        <div className="flex gap-1.5">
+          <Button
+            size="sm"
+            className="h-6 gap-1 px-2 text-[11px]"
+            onClick={() => {
+              changeState("completed", note.trim() || undefined);
+              setResolving(false);
+              setNote("");
+            }}
+          >
+            <Check className="h-3 w-3" />
+            Confirm
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 px-2 text-[11px]"
+            onClick={() => { setResolving(false); setNote(""); }}
+          >
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2 flex items-center gap-2">
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-6 gap-1 px-2 text-[11px] text-positive border-positive/30 hover:bg-positive/10"
+        onClick={() => setResolving(true)}
+      >
+        <Check className="h-3 w-3" />
+        Mark done
+      </Button>
+      {item.state === "open" && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 gap-1 px-2 text-[11px] text-muted-foreground"
+          onClick={() => changeState("in_progress")}
+        >
+          Start
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function ActionItemList({
   items,
   flags,
@@ -175,13 +272,16 @@ function ActionItemCard({
     }
   }
 
-  async function changeState(nextState: ActionItemState) {
+  async function changeState(nextState: ActionItemState, resolutionNote?: string) {
     try {
+      const userId = (await import("@/stores/auth-store")).useAuthStore.getState().user?.id ?? null;
       await update.mutateAsync({
         action_item_id: item.id,
         state: nextState,
         completed_at:
           nextState === "completed" ? new Date().toISOString() : null,
+        resolved_by: nextState === "completed" ? userId : null,
+        resolution_note: resolutionNote ?? null,
       });
     } catch (e) {
       toast.error("Couldn't update state", {
@@ -356,11 +456,22 @@ function ActionItemCard({
                   ))}
                 </div>
               )}
-              <p className="mt-2 text-xs text-muted-foreground/80">
-                Created {fmtRelative(item.created_at)}
+              {/* Resolution info */}
+              {item.state === "completed" && item.resolved_by_name && (
+                <p className="mt-1.5 text-xs text-positive/80">
+                  Resolved by {item.resolved_by_name}
+                  {item.resolution_note && ` — "${item.resolution_note}"`}
+                </p>
+              )}
+
+              {/* State actions */}
+              <ResolveActions item={item} changeState={changeState} />
+
+              <span className="mt-1 text-xs text-muted-foreground/60">
+                {fmtRelative(item.created_at)}
                 {item.completed_at &&
-                  ` · Completed ${fmtRelative(item.completed_at)}`}
-              </p>
+                  ` · Done ${fmtRelative(item.completed_at)}`}
+              </span>
             </>
           )}
         </div>

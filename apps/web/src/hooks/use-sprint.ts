@@ -110,12 +110,19 @@ export function useCreateActionItem() {
 export function useUpdateActionItemState() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (args: { id: string; state: "open" | "in_progress" | "completed" | "abandoned" }) =>
+    mutationFn: (args: {
+      id: string;
+      state: "open" | "in_progress" | "completed" | "abandoned";
+      resolved_by?: string | null;
+      resolution_note?: string | null;
+    }) =>
       api("/action-items/" + args.id, {
         method: "PATCH",
         body: {
           state: args.state,
           completed_at: args.state === "completed" ? new Date().toISOString() : null,
+          resolved_by: args.resolved_by ?? null,
+          resolution_note: args.resolution_note ?? null,
         },
       }),
     onSuccess: () => {

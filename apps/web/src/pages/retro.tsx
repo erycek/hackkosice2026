@@ -6,14 +6,13 @@ import {
   useFlags,
   useSprints,
   useTeamActionItems,
+  useUpdateActionItem,
 } from "@/hooks/use-sprint";
 import { useRealtimeStore } from "@/stores/realtime-store";
 import { RetroBoard } from "@/components/retro/retro-board";
 import { ActionItemList } from "@/components/retro/action-item-list";
 import { CreateActionItemDialog } from "@/components/retro/create-action-item-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import type { ActionItem } from "@retroscope/protocol";
 import {
@@ -23,18 +22,11 @@ import {
   ChevronLeft,
   ListChecks,
   LayoutGrid,
-  RotateCcw,
   Plus,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const STEPS = [
-  {
-    key: "carry-over",
-    label: "Carry-over",
-    icon: RotateCcw,
-    description: "Review unfinished action items from previous sprints.",
-  },
   {
     key: "evaluate",
     label: "Evaluate",
@@ -42,11 +34,11 @@ const STEPS = [
     description: "Review all flags from this sprint as a board.",
   },
   {
-    key: "discuss",
+    key: "actions",
     label: "Action Items",
     icon: ListChecks,
     description:
-      "Create, edit, and close action items. Link them to flags.",
+      "Review carry-over from previous sprints, create and close action items.",
   },
 ] as const;
 
@@ -66,18 +58,17 @@ export function Retro() {
   const [creating, setCreating] = useState(false);
   const [step, setStep] = useState(0);
 
-  // Carry-over: open/in-progress items from *closed* past sprints
-  const closedSprintIds = new Set(
-    sprints.filter((s) => s.state === "closed").map((s) => s.id),
-  );
+  // All open/in-progress action items across all sprints
   const teamActionItems = teamActionItemsQ.data?.action_items ?? [];
-  const carryOver = teamActionItems.filter(
-    (i) =>
-      (i.state === "open" || i.state === "in_progress") &&
-      i.sprint_id &&
-      i.sprint_id !== sprintId &&
-      closedSprintIds.has(i.sprint_id),
+  const openTeamItems = teamActionItems.filter(
+    (i) => (i.state === "open" || i.state === "in_progress") && i.sprint_id !== sprintId,
   );
+  // Merge: current sprint items + open items from other sprints (deduplicated)
+  const currentIds = new Set(actionItems.map((i) => i.id));
+  const allActionItems = [
+    ...actionItems,
+    ...openTeamItems.filter((i) => !currentIds.has(i.id)),
+  ];
 
   if (!teamId || !sprintId) {
     return (
@@ -111,9 +102,8 @@ export function Retro() {
           </h1>
           <p className="text-sm text-muted-foreground">
             {flags.length} flag{flags.length === 1 ? "" : "s"} ·{" "}
-            {actionItems.length} action item
-            {actionItems.length === 1 ? "" : "s"} ·{" "}
-            {carryOver.length} carry-over
+            {allActionItems.length} action item
+            {allActionItems.length === 1 ? "" : "s"}
           </p>
         </div>
       </div>
@@ -163,14 +153,11 @@ export function Retro() {
           transition={{ duration: 0.15 }}
         >
           {step === 0 && (
-            <StepCarryOver items={carryOver} />
-          )}
-          {step === 1 && (
             <RetroBoard flags={flags} />
           )}
-          {step === 2 && (
-            <StepDiscuss
-              items={actionItems}
+          {step === 1 && (
+            <StepActions
+              items={allActionItems}
               flags={flags}
               onCreate={() => setCreating(true)}
             />
@@ -208,72 +195,9 @@ export function Retro() {
   );
 }
 
-// ─── Step: Carry-over ───────────────────────────────────────────────────────
+// ─── Step: Action Items (carry-over + current sprint) ───────────────────────
 
-function StepCarryOver({
-  items,
-}: {
-  items: ActionItem[];
-}) {
-  if (items.length === 0) {
-    return (
-      <Card className="border-dashed">
-        <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-          <Check className="h-10 w-10 text-positive/60" />
-          <h3 className="mt-4 text-lg font-semibold">All caught up</h3>
-          <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            No unfinished action items from previous sprints. Great job!
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <Card>
-      <CardContent className="divide-y divide-border p-0">
-        {items.map((item) => (
-          <div key={item.id} className="flex items-center gap-3 px-5 py-3.5">
-            <div
-              className={cn(
-                "h-2.5 w-2.5 shrink-0 rounded-full",
-                item.state === "in_progress"
-                  ? "bg-learning"
-                  : "bg-muted-foreground/40",
-              )}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{item.title}</p>
-              {item.description && (
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {item.description}
-                </p>
-              )}
-            </div>
-            {item.external_ref && (
-              <span className="shrink-0 text-xs font-mono text-muted-foreground">
-                {item.external_ref}
-              </span>
-            )}
-            <Badge
-              variant="outline"
-              className={cn(
-                "shrink-0 text-[10px]",
-                item.state === "in_progress" && "border-learning/40 text-learning",
-              )}
-            >
-              {item.state.replace("_", " ")}
-            </Badge>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ─── Step: Discuss & Act ────────────────────────────────────────────────────
-
-function StepDiscuss({
+function StepActions({
   items,
   flags,
   onCreate,
@@ -286,10 +210,10 @@ function StepDiscuss({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          {items.length} action item{items.length === 1 ? "" : "s"} — click
-          any item to edit, add comments, or link flags.
+          {items.length} action item{items.length === 1 ? "" : "s"} — click to
+          edit, close, or add comments.
         </p>
-        <Button onClick={onCreate}>
+        <Button size="sm" onClick={onCreate}>
           <Plus className="h-4 w-4" />
           New action item
         </Button>

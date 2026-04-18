@@ -14,6 +14,7 @@ import { SprintTimeline } from "@/components/sprint/sprint-timeline";
 import { SprintHealthCard } from "@/components/dashboard/sprint-health-card";
 import { HotspotHeatmap } from "@/components/dashboard/hotspot-heatmap";
 import { ActionItemHealth } from "@/components/dashboard/action-item-health";
+import { ActionItemList } from "@/components/retro/action-item-list";
 import { Button } from "@/components/ui/button";
 import { Sparkles, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
@@ -146,6 +147,21 @@ export function Dashboard() {
               previous={previousActionItems}
             />
           </section>
+
+          {/* Action items from previous retro — closeable from dashboard */}
+          {previousActionItems.length > 0 && (
+            <section>
+              <div className="mb-3">
+                <h3 className="text-lg font-semibold tracking-tight">
+                  Action items from last retro
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Commitments from {previousSprint?.name ?? "the previous sprint"}. Close them as you go.
+                </p>
+              </div>
+              <ActionItemList items={previousActionItems} flags={flags} />
+            </section>
+          )}
 
         </>
       )}

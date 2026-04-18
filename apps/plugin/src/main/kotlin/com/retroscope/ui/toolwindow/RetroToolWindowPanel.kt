@@ -252,10 +252,13 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
                             .listFlagsForCurrentSprint(settings.teamId)
                         val aiResp = BackendClient.getInstance()
                             .listActionItems(settings.teamId)
+                        val currentSprintId = sprintState.sprint?.id
                         ApplicationManager.getApplication().invokeLater {
                             flagStore.replaceAll(flagResp.flags)
+                            // Show only action items from previous sprints (not current)
                             actionItems = aiResp.action_items.filter {
-                                it.state == "open" || it.state == "in_progress"
+                                (it.state == "open" || it.state == "in_progress") &&
+                                    it.sprint_id != currentSprintId
                             }
                             rebuildFlagList()
                             refreshSprintCard()
@@ -695,7 +698,7 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         if (!hasContent) {
             centerCard.add(emptyState, BorderLayout.CENTER)
         } else {
-            // Action items section
+            // Action items
             if (actionItems.isNotEmpty()) {
                 flagListPanel.add(buildSectionHeader(
                     "Action items",

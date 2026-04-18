@@ -283,6 +283,8 @@ export const UpdateActionItemRequestSchema = z.object({
   external_ref: z.string().nullable().optional(),
   state: ActionItemStateSchema.optional(),
   completed_at: z.string().datetime().nullable().optional(),
+  resolved_by: z.string().uuid().nullable().optional(),
+  resolution_note: z.string().nullable().optional(),
 });
 export type UpdateActionItemRequest = z.infer<
   typeof UpdateActionItemRequestSchema

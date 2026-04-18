@@ -141,6 +141,10 @@ export const actionItems = pgTable(
       .notNull()
       .default(sql`'{}'::uuid[]`),
     externalRef: text("external_ref"),
+    resolvedBy: uuid("resolved_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    resolutionNote: text("resolution_note"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`now()`),

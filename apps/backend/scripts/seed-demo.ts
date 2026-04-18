@@ -258,7 +258,7 @@ async function main(): Promise<void> {
       { email: "james.park@retroscope.dev", name: "James Park", role: "dev" as const },
       { email: "sofia.mueller@retroscope.dev", name: "Sofia Mueller", role: "facilitator" as const },
       { email: "alex.novak@retroscope.dev", name: "Alex Novak", role: "dev" as const },
-      { email: "eriknovysedlak123@gmail.com", name: "Erik Novy", role: "admin" as const },
+      { email: "eriknovysedlak123@gmail.com", name: "Demo User", role: "admin" as const },
     ];
 
     const userIds: string[] = [];

@@ -7,11 +7,14 @@ import type {
   UpdateActionItemRequest,
 } from "@retroscope/protocol";
 import { getDb } from "../db/index.js";
-import { actionItems, type ActionItemRow } from "../db/schema.js";
+import { actionItems, users, type ActionItemRow } from "../db/schema.js";
 import { isMember } from "./team-service.js";
 import { publish, teamChannel } from "../ws/hub.js";
 
-function rowToActionItem(row: ActionItemRow): ActionItem {
+function rowToActionItem(
+  row: ActionItemRow,
+  resolvedByName?: string | null,
+): ActionItem {
   const iso = row.createdAt.toISOString();
   return {
     id: row.id,
@@ -22,6 +25,9 @@ function rowToActionItem(row: ActionItemRow): ActionItem {
     target_flag_ids: row.targetFlagIds ?? [],
     external_ref: row.externalRef,
     state: row.state as ActionItemState,
+    resolved_by: row.resolvedBy ?? null,
+    resolved_by_name: resolvedByName ?? null,
+    resolution_note: row.resolutionNote ?? null,
     created_at: iso,
     updated_at: iso,
     completed_at: row.completedAt?.toISOString() ?? null,
@@ -69,6 +75,8 @@ export async function updateActionItem(
   if (req.completed_at !== undefined) {
     patch.completedAt = req.completed_at ? new Date(req.completed_at) : null;
   }
+  if ((req as any).resolved_by !== undefined) patch.resolvedBy = (req as any).resolved_by;
+  if ((req as any).resolution_note !== undefined) patch.resolutionNote = (req as any).resolution_note;
 
   const [updated] = await db
     .update(actionItems)
@@ -99,11 +107,15 @@ export async function listActionItems(
   if (req.sprint_id) conds.push(eq(actionItems.sprintId, req.sprint_id));
   if (req.state) conds.push(eq(actionItems.state, req.state));
   const rows = await db
-    .select()
+    .select({
+      item: actionItems,
+      resolverName: users.name,
+    })
     .from(actionItems)
+    .leftJoin(users, eq(actionItems.resolvedBy, users.id))
     .where(and(...conds))
     .orderBy(desc(actionItems.createdAt));
-  return rows.map(rowToActionItem);
+  return rows.map((r) => rowToActionItem(r.item, r.resolverName));
 }
 
 // ---- WS handlers ----
