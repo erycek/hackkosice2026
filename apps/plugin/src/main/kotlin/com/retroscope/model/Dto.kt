@@ -1,0 +1,147 @@
+package com.retroscope.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+
+/**
+ * DTOs mirroring the shapes defined in `packages/protocol` — only those actually
+ * consumed by the plugin. Keep in sync with the protocol package.
+ */
+
+@Serializable
+data class SessionUser(
+    val id: String,
+    val email: String,
+    val name: String? = null,
+    val avatar_url: String? = null,
+)
+
+@Serializable
+data class Session(
+    val jwt: String,
+    val expires_at: String,
+    val user: SessionUser,
+)
+
+@Serializable
+data class SessionResponse(val session: Session)
+
+@Serializable
+data class DeviceFlowStartResponse(
+    val device_code: String,
+    val user_code: String,
+    val verification_uri: String,
+    val expires_in: Int,
+    val interval: Int,
+)
+
+@Serializable
+data class DeviceFlowPollResponse(
+    val status: String,            // "pending" | "approved" | "denied" | "expired"
+    val session: Session? = null,
+    val error: String? = null,
+)
+
+@Serializable
+enum class FlagCategory {
+    @SerialName("attention") ATTENTION,
+    @SerialName("learning") LEARNING,
+    @SerialName("positive") POSITIVE,
+    @SerialName("discussion") DISCUSSION,
+}
+
+@Serializable
+data class Flag(
+    val id: String,
+    val sprint_id: String,
+    val team_id: String,
+    val author_id: String,
+    val category: FlagCategory,
+    val label: String,
+    val note: String? = null,
+    val psi_path: String? = null,
+    val file_path: String? = null,
+    val git_blob_sha: String? = null,
+    val line_start: Int? = null,
+    val line_end: Int? = null,
+    val created_at: String,
+    val resolved_at: String? = null,
+    val orphaned_at: String? = null,
+)
+
+@Serializable
+data class FlagListResponse(val flags: List<Flag>)
+
+/** Request body for POST /flags. */
+@Serializable
+data class FlagCreateRequest(
+    val team_id: String,
+    val sprint_id: String,
+    val category: FlagCategory,
+    val label: String,
+    val note: String? = null,
+    val psi_path: String? = null,
+    val file_path: String? = null,
+    val git_blob_sha: String? = null,
+    val line_start: Int? = null,
+    val line_end: Int? = null,
+)
+
+@Serializable
+data class Sprint(
+    val id: String,
+    val team_id: String,
+    val name: String,
+    val starts_at: String,
+    val ends_at: String,
+    val state: String, // planning | active | closed
+)
+
+@Serializable
+data class CurrentSprintResponse(val sprint: Sprint?)
+
+@Serializable
+data class ActionItem(
+    val id: String,
+    val sprint_id: String,
+    val team_id: String,
+    val title: String,
+    val description: String? = null,
+    val state: String, // open | in_progress | completed | abandoned
+    val target_flag_ids: List<String> = emptyList(),
+    val external_ref: String? = null,
+    val created_at: String,
+    val completed_at: String? = null,
+)
+
+/* ---- WebSocket protocol ----
+ * The server emits discriminated messages with an envelope {type, ts, actor_id?, payload}.
+ * We decode a loose envelope here and extract the payload per type.
+ */
+
+@Serializable
+data class WsSubscribe(
+    val type: String = "subscribe",
+    val ts: String = "",
+    val payload: SubscribePayload,
+) {
+    @Serializable
+    data class SubscribePayload(val team_id: String)
+}
+
+/**
+ * Generic server message shape. The server sends one of:
+ *   flag:created / flag:updated / flag:deleted (payload = Flag or {id})
+ *   action-item:created / action-item:updated  (payload = ActionItem)
+ *   sprint:updated, team:updated, presence:*, error
+ *
+ * We decode the envelope and let callers dispatch based on [type].
+ */
+@Serializable
+data class ServerMessage(
+    val type: String,
+    val ts: String? = null,
+    val actor_id: String? = null,
+    val payload: JsonElement? = null,
+)

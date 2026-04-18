@@ -1,0 +1,148 @@
+package com.retroscope.net
+
+import com.intellij.openapi.application.ApplicationManager
+import com.retroscope.RetroScopePlugin
+import com.retroscope.auth.AuthService
+import com.retroscope.model.CurrentSprintResponse
+import com.retroscope.model.DeviceFlowPollResponse
+import com.retroscope.model.DeviceFlowStartResponse
+import com.retroscope.model.Flag
+import com.retroscope.model.FlagCreateRequest
+import com.retroscope.model.FlagListResponse
+import com.retroscope.model.SessionUser
+import com.retroscope.settings.RetroSettings
+import kotlinx.serialization.json.Json
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.time.Duration
+
+/**
+ * HTTP wrapper around the RetroScope backend. Uses Java 11 [HttpClient] — no extra deps.
+ * JSON via kotlinx-serialization.
+ */
+class BackendClient {
+
+    private val http: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .build()
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    fun startDeviceFlow(): DeviceFlowStartResponse {
+        val req = HttpRequest.newBuilder()
+            .uri(URI.create("${backendUrl()}/auth/device/start"))
+            .timeout(Duration.ofSeconds(15))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{}"))
+            .build()
+        val body = send(req)
+        return json.decodeFromString(DeviceFlowStartResponse.serializer(), body)
+    }
+
+    fun pollDeviceFlow(deviceCode: String): DeviceFlowPollResponse {
+        val encoded = URLEncoder.encode(deviceCode, StandardCharsets.UTF_8)
+        val req = HttpRequest.newBuilder()
+            .uri(URI.create("${backendUrl()}/auth/device/poll?device_code=$encoded"))
+            .timeout(Duration.ofSeconds(15))
+            .GET()
+            .build()
+        val body = send(req)
+        return json.decodeFromString(DeviceFlowPollResponse.serializer(), body)
+    }
+
+    fun me(): SessionUser {
+        val req = authedGet("/auth/me")
+        val body = send(req)
+        return json.decodeFromString(SessionUser.serializer(), body)
+    }
+
+    fun listFlagsForCurrentSprint(teamId: String): FlagListResponse {
+        val encoded = URLEncoder.encode(teamId, StandardCharsets.UTF_8)
+        val req = authedGet("/flags?team_id=$encoded&sprint=current")
+        val body = send(req)
+        return json.decodeFromString(FlagListResponse.serializer(), body)
+    }
+
+    fun createFlag(request: FlagCreateRequest): Flag {
+        val bodyJson = json.encodeToString(FlagCreateRequest.serializer(), request)
+        val req = authedPost("/flags", bodyJson)
+        val body = send(req)
+        return json.decodeFromString(Flag.serializer(), body)
+    }
+
+    fun currentSprint(teamId: String): CurrentSprintResponse {
+        val encoded = URLEncoder.encode(teamId, StandardCharsets.UTF_8)
+        val req = authedGet("/sprints/current?team_id=$encoded")
+        val body = send(req)
+        return json.decodeFromString(CurrentSprintResponse.serializer(), body)
+    }
+
+    /** Fast health probe — used by "Test connection" in settings. */
+    fun healthCheck(): Boolean {
+        return try {
+            val req = HttpRequest.newBuilder()
+                .uri(URI.create("${backendUrl()}/health"))
+                .timeout(Duration.ofSeconds(5))
+                .GET()
+                .build()
+            val resp = http.send(req, HttpResponse.BodyHandlers.discarding())
+            resp.statusCode() in 200..299
+        } catch (t: Throwable) {
+            RetroScopePlugin.LOG.info("healthCheck failed: ${t.message}")
+            false
+        }
+    }
+
+    /* --- internals --- */
+
+    private fun backendUrl(): String = RetroSettings.getInstance().backendUrl.trimEnd('/')
+
+    private fun authedGet(path: String): HttpRequest {
+        val b = HttpRequest.newBuilder()
+            .uri(URI.create("${backendUrl()}$path"))
+            .timeout(Duration.ofSeconds(15))
+            .GET()
+        attachAuth(b)
+        return b.build()
+    }
+
+    private fun authedPost(path: String, body: String): HttpRequest {
+        val b = HttpRequest.newBuilder()
+            .uri(URI.create("${backendUrl()}$path"))
+            .timeout(Duration.ofSeconds(15))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+        attachAuth(b)
+        return b.build()
+    }
+
+    private fun attachAuth(b: HttpRequest.Builder) {
+        val jwt = AuthService.getInstance().currentSession?.jwt ?: return
+        b.header("Authorization", "Bearer $jwt")
+    }
+
+    private fun send(req: HttpRequest): String {
+        val resp = http.send(req, HttpResponse.BodyHandlers.ofString())
+        if (resp.statusCode() !in 200..299) {
+            val msg = "HTTP ${resp.statusCode()} for ${req.method()} ${req.uri()}: ${resp.body()}"
+            RetroScopePlugin.LOG.warn(msg)
+            throw BackendException(resp.statusCode(), msg)
+        }
+        return resp.body()
+    }
+
+    class BackendException(val status: Int, message: String) : RuntimeException(message)
+
+    companion object {
+        @JvmStatic
+        fun getInstance(): BackendClient =
+            ApplicationManager.getApplication().getService(BackendClient::class.java)
+    }
+}

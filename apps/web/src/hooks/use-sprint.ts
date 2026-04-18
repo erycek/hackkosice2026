@@ -1,0 +1,148 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import type {
+  CurrentSprintResponse,
+  ListSprintsResponse,
+  ListFlagsResponse,
+  ListActionItemsResponse,
+  CreateFlagRequest,
+  CreateFlagResponse,
+  CreateActionItemRequest,
+  CreateActionItemResponse,
+  CreateSprintRequest,
+  CreateSprintResponse,
+  CloseSprintResponse,
+  Sprint,
+} from "@retroscope/protocol";
+import { useRealtimeStore } from "@/stores/realtime-store";
+import { useEffect } from "react";
+
+export function useCurrentSprint(teamId: string | null | undefined) {
+  const setSprint = useRealtimeStore((s) => s.setSprint);
+  const q = useQuery({
+    queryKey: ["sprint", "current", teamId],
+    enabled: !!teamId,
+    queryFn: () =>
+      api<CurrentSprintResponse>("/sprints/current", {
+        query: { team_id: teamId! },
+      }),
+  });
+  useEffect(() => {
+    if (q.data) setSprint(q.data.sprint);
+  }, [q.data, setSprint]);
+  return q;
+}
+
+export function useSprints(teamId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["sprints", teamId],
+    enabled: !!teamId,
+    queryFn: () =>
+      api<ListSprintsResponse>("/sprints", {
+        query: { team_id: teamId! },
+      }),
+  });
+}
+
+export function useFlags(
+  teamId: string | null | undefined,
+  sprintId: string | null | undefined,
+) {
+  const setFlags = useRealtimeStore((s) => s.setFlags);
+  const q = useQuery({
+    queryKey: ["flags", teamId, sprintId],
+    enabled: !!teamId && !!sprintId,
+    queryFn: () =>
+      api<ListFlagsResponse>("/flags", {
+        query: { team_id: teamId!, sprint_id: sprintId! },
+      }),
+  });
+  useEffect(() => {
+    if (q.data) setFlags(q.data.flags);
+  }, [q.data, setFlags]);
+  return q;
+}
+
+export function useActionItems(
+  teamId: string | null | undefined,
+  sprintId: string | null | undefined,
+) {
+  const setActionItems = useRealtimeStore((s) => s.setActionItems);
+  const q = useQuery({
+    queryKey: ["action-items", teamId, sprintId],
+    enabled: !!teamId && !!sprintId,
+    queryFn: () =>
+      api<ListActionItemsResponse>("/action-items", {
+        query: { team_id: teamId!, sprint_id: sprintId! },
+      }),
+  });
+  useEffect(() => {
+    if (q.data) setActionItems(q.data.action_items);
+  }, [q.data, setActionItems]);
+  return q;
+}
+
+export function useCreateFlag() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateFlagRequest) =>
+      api<CreateFlagResponse>("/flags", { method: "POST", body }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["flags"] });
+    },
+  });
+}
+
+export function useCreateActionItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateActionItemRequest) =>
+      api<CreateActionItemResponse>("/action-items", { method: "POST", body }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["action-items"] });
+    },
+  });
+}
+
+export function useUpdateActionItemState() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { id: string; state: "open" | "in_progress" | "completed" | "abandoned" }) =>
+      api("/action-items/" + args.id, {
+        method: "PATCH",
+        body: {
+          state: args.state,
+          completed_at: args.state === "completed" ? new Date().toISOString() : null,
+        },
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["action-items"] });
+    },
+  });
+}
+
+export function useCreateSprint() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateSprintRequest) =>
+      api<CreateSprintResponse>("/sprints", { method: "POST", body }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sprints"] });
+      qc.invalidateQueries({ queryKey: ["sprint", "current"] });
+    },
+  });
+}
+
+export function useCloseSprint() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sprintId: string) =>
+      api<CloseSprintResponse>(`/sprints/${sprintId}/close`, { method: "POST" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sprints"] });
+      qc.invalidateQueries({ queryKey: ["sprint", "current"] });
+    },
+  });
+}
+
+export type { Sprint };

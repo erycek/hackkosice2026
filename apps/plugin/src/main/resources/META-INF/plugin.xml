@@ -1,0 +1,155 @@
+<idea-plugin>
+    <id>com.retroscope.plugin</id>
+    <name>RetroScope</name>
+    <vendor email="team@retroscope.dev">RetroScope</vendor>
+
+    <description><![CDATA[
+        <p>RetroScope turns the IDE into a continuous, ambient data collector for retrospective-relevant
+        moments. Flags attach to real code elements via PSI and sync in real time with a team
+        web dashboard — so retros are code-linked, measurable, and live where the work happens.</p>
+        <p>Hack Košice 2026 — JetBrains Plugin Track.</p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.java</depends>
+    <depends>org.jetbrains.kotlin</depends>
+    <depends>Git4Idea</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- Tool window -->
+        <toolWindow
+            id="RetroScope"
+            anchor="right"
+            factoryClass="com.retroscope.ui.toolwindow.RetroToolWindowFactory"
+            icon="AllIcons.General.User"/>
+
+        <!-- Application services -->
+        <applicationService serviceImplementation="com.retroscope.auth.AuthService"/>
+        <applicationService serviceImplementation="com.retroscope.net.BackendClient"/>
+        <applicationService serviceImplementation="com.retroscope.net.WsClient"/>
+        <applicationService serviceImplementation="com.retroscope.settings.RetroSettings"/>
+
+        <!-- Project services -->
+        <projectService serviceImplementation="com.retroscope.state.FlagStore"/>
+        <projectService serviceImplementation="com.retroscope.state.SprintState"/>
+
+        <!-- Settings panel (Preferences → Tools → RetroScope) -->
+        <applicationConfigurable
+            parentId="tools"
+            instance="com.retroscope.settings.RetroSettingsConfigurable"
+            id="com.retroscope.settings"
+            displayName="RetroScope"/>
+
+        <!-- Notifications -->
+        <notificationGroup id="RetroScope" displayType="BALLOON"/>
+
+        <!-- F3: Intention action -->
+        <intentionAction>
+            <className>com.retroscope.intentions.FlagIntentionAction</className>
+            <category>RetroScope</category>
+        </intentionAction>
+
+        <!-- F5: Gutter icons for flagged code -->
+        <codeInsight.lineMarkerProvider
+            language="JAVA"
+            implementationClass="com.retroscope.markers.FlagLineMarkerProvider"/>
+        <codeInsight.lineMarkerProvider
+            language="kotlin"
+            implementationClass="com.retroscope.markers.FlagLineMarkerProvider"/>
+
+        <!-- F6: Inlay hints -->
+        <codeInsight.declarativeInlayProvider
+            language="JAVA"
+            implementationClass="com.retroscope.markers.FlagInlayHintsProvider"
+            providerId="com.retroscope.flagHints.java"
+            group="com.retroscope.flagHints"
+            bundle="messages.RetroScopeBundle"
+            nameKey="inlay.name"
+            descriptionKey="inlay.description"
+            isEnabledByDefault="true"/>
+        <codeInsight.declarativeInlayProvider
+            language="kotlin"
+            implementationClass="com.retroscope.markers.FlagInlayHintsProvider"
+            providerId="com.retroscope.flagHints.kotlin"
+            group="com.retroscope.flagHints"
+            bundle="messages.RetroScopeBundle"
+            nameKey="inlay.name"
+            descriptionKey="inlay.description"
+            isEnabledByDefault="true"/>
+
+        <!-- F8: Hotspot inspections -->
+        <localInspection
+            language="JAVA"
+            groupPath="RetroScope"
+            groupName="RetroScope"
+            displayName="Chronic hotspot (Java)"
+            enabledByDefault="true"
+            level="WARNING"
+            shortName="RetroScopeHotspotJava"
+            implementationClass="com.retroscope.inspections.HotspotInspection"/>
+        <localInspection
+            language="kotlin"
+            groupPath="RetroScope"
+            groupName="RetroScope"
+            displayName="Chronic hotspot (Kotlin)"
+            enabledByDefault="true"
+            level="WARNING"
+            shortName="RetroScopeHotspotKotlin"
+            implementationClass="com.retroscope.inspections.KotlinHotspotInspection"/>
+
+        <!-- F7: Status bar widget -->
+        <statusBarWidgetFactory
+            id="com.retroscope.statusbar"
+            implementation="com.retroscope.ui.statusbar.RetroStatusBarWidgetFactory"
+            order="first"/>
+
+        <!-- F9 (commit half): Check-in handler -->
+        <checkinHandlerFactory implementation="com.retroscope.listeners.CommitHandlerFactory"/>
+
+        <!-- F10: Diff view integration -->
+        <diff.DiffExtension implementation="com.retroscope.diff.FlagDiffNotifier"/>
+
+        <!-- Startup activity: wires F9 build listener, WS dispatch, initial fetch -->
+        <postStartupActivity implementation="com.retroscope.startup.RetroStartupActivity"/>
+    </extensions>
+
+    <actions>
+        <!-- Sign in (Tools menu) -->
+        <action
+            id="RetroScope.SignIn"
+            class="com.retroscope.actions.SignInAction"
+            text="Sign in to RetroScope…"
+            description="Authenticate with RetroScope using Google OAuth2 Device Flow">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+
+        <!-- F11: Go to most concerning code (keyboard shortcut) -->
+        <action
+            id="RetroScope.GoToHotspot"
+            class="com.retroscope.actions.GoToHotspotAction"
+            text="Go to Most Concerning Code"
+            description="Navigate to the file + element with the highest flag density">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="control alt shift R"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt shift R"/>
+            <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta alt shift R"/>
+        </action>
+
+        <!-- F4: Right-click context menu — category actions -->
+        <group id="RetroScope.EditorPopup" text="Flag with RetroScope" popup="true" icon="AllIcons.General.User">
+            <action id="RetroScope.FlagAsAttention"
+                    class="com.retroscope.actions.FlagAsAttentionAction"
+                    text="Flag as Friction (Attention)"/>
+            <action id="RetroScope.FlagAsLearning"
+                    class="com.retroscope.actions.FlagAsLearningAction"
+                    text="Flag as Learned"/>
+            <action id="RetroScope.FlagAsPositive"
+                    class="com.retroscope.actions.FlagAsPositiveAction"
+                    text="Flag as Win"/>
+            <action id="RetroScope.FlagAsDiscussion"
+                    class="com.retroscope.actions.FlagAsDiscussionAction"
+                    text="Flag as Discuss"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </group>
+    </actions>
+</idea-plugin>

@@ -1,0 +1,25 @@
+{
+  "name": "@retroscope/protocol",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Shared Zod schemas + TS types for RetroScope protocol (REST + WebSocket).",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.6.0",
+    "zod": "^3.23.0"
+  }
+}
