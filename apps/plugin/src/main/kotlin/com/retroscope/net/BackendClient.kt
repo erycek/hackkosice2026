@@ -10,6 +10,7 @@ import com.retroscope.model.Flag
 import com.retroscope.model.FlagCreateRequest
 import com.retroscope.model.FlagListResponse
 import com.retroscope.model.SessionUser
+import com.retroscope.model.TeamListResponse
 import com.retroscope.settings.RetroSettings
 import kotlinx.serialization.json.Json
 import java.net.URI
@@ -64,6 +65,13 @@ class BackendClient {
         val req = authedGet("/auth/me")
         val body = send(req)
         return json.decodeFromString(SessionUser.serializer(), body)
+    }
+
+    /** List teams the signed-in user is a member of. */
+    fun listTeams(): TeamListResponse {
+        val req = authedGet("/teams")
+        val body = send(req)
+        return json.decodeFromString(TeamListResponse.serializer(), body)
     }
 
     fun listFlagsForCurrentSprint(teamId: String): FlagListResponse {

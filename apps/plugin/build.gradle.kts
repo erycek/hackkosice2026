@@ -42,4 +42,11 @@ tasks {
     test {
         useJUnitPlatform()
     }
+
+    // IntelliJ sandboxes inherit Gradle's default heap which is too tight for a
+    // full IDE; exit code 137 (SIGKILL, OOM) is the symptom. Give the sandbox
+    // a real heap so it doesn't get killed mid-startup.
+    runIde {
+        jvmArgs("-Xmx2g", "-Xms512m")
+    }
 }

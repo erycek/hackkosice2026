@@ -20,6 +20,8 @@ import com.intellij.util.ui.JBUI
 import com.retroscope.auth.AuthService
 import com.retroscope.model.Flag
 import com.retroscope.model.FlagCategory
+import com.retroscope.model.Team
+import com.retroscope.net.BackendClient
 import com.retroscope.net.WsClient
 import com.retroscope.settings.RetroSettings
 import com.retroscope.state.FlagStore
@@ -120,10 +122,11 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
     }
     private val centerCard = JPanel(BorderLayout())
     private val emptyState = buildEmptyState()
-    private val teamIdField = JBTextField().apply {
-        columns = 24
-        toolTipText = "Paste the team ID from the web dashboard"
-    }
+
+    /* ---------- team-selection card state ---------- */
+    private val teamContent = JPanel(BorderLayout())
+    private val teamCombo = javax.swing.JComboBox<TeamItem>()
+    private var teamsLoaded: List<Team> = emptyList()
 
     /* ---------- cards (built AFTER all widgets above) ---------- */
     private val signInPanel = buildSignInPanel()
@@ -194,8 +197,12 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         when {
             !auth.isAuthenticated -> cards.show(cardHost, CARD_SIGNIN)
             settings.teamId.isBlank() -> {
-                teamIdField.text = settings.teamId
+                // Admin work (creating/inviting) happens on the web dashboard.
+                // The plugin just lets the developer pick which of their teams
+                // to view in the IDE — never asks for a raw UUID.
+                renderUserBadge()
                 cards.show(cardHost, CARD_TEAM)
+                loadTeamsAndDecide()
             }
             else -> {
                 renderUserBadge()
@@ -205,6 +212,11 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
                 rebuildTree()
             }
         }
+        // CardLayout doesn't always force an immediate repaint after show() —
+        // Swing batches layout work. Force it so the switch is visible right
+        // away when the auth listener fires.
+        cardHost.revalidate()
+        cardHost.repaint()
     }
 
     private fun renderUserBadge() {
@@ -278,83 +290,177 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
     private fun buildTeamPanel(): JPanel {
         val root = JPanel(BorderLayout())
         root.border = JBUI.Borders.empty()
+        root.add(buildSignedInHeader(showSettings = false, showRefresh = false), BorderLayout.NORTH)
+        root.add(teamContent, BorderLayout.CENTER)
+        return root
+    }
 
-        val top = buildSignedInHeader(showSettings = false, showRefresh = false)
-        root.add(top, BorderLayout.NORTH)
-
-        val center = JPanel(GridBagLayout())
-        val card = JPanel().apply {
-            layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            border = BorderFactory.createCompoundBorder(
-                JBUI.Borders.customLine(JBColor.border(), 1),
-                JBUI.Borders.empty(20, 22),
-            )
+    /** Off-EDT: fetch the user's teams, then route to the right sub-state. */
+    private fun loadTeamsAndDecide() {
+        showTeamLoading()
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val result = runCatching { BackendClient.getInstance().listTeams() }
+            ApplicationManager.getApplication().invokeLater {
+                result.onFailure { err ->
+                    showTeamError(err.message ?: "Could not load your teams.")
+                }.onSuccess { resp ->
+                    teamsLoaded = resp.teams
+                    when {
+                        teamsLoaded.isEmpty() -> showTeamEmpty()
+                        teamsLoaded.size == 1 -> {
+                            // Auto-select the only team and move on.
+                            settings.teamId = teamsLoaded[0].id
+                            onAuthChanged()
+                        }
+                        else -> showTeamPicker(teamsLoaded)
+                    }
+                }
+            }
         }
+    }
 
-        val title = JBLabel("Connect your team").apply {
-            font = JBFont.h2().asBold()
-            alignmentX = Component.LEFT_ALIGNMENT
+    private fun showTeamLoading() {
+        val card = centeredCard {
+            add(JBLabel(AllIcons.Process.Step_1).apply { alignmentX = Component.CENTER_ALIGNMENT })
+            add(Box.createVerticalStrut(12))
+            add(JBLabel("Finding your teams…").apply {
+                font = JBFont.h2().asBold()
+                alignmentX = Component.CENTER_ALIGNMENT
+                horizontalAlignment = SwingConstants.CENTER
+            })
         }
-        val hint = JBLabel(
-            "<html>Paste your team ID from the web dashboard, or<br/>" +
-                "create a team at <a href=''>localhost:5173</a> first.</html>"
-        ).apply {
-            foreground = JBColor.GRAY
-            alignmentX = Component.LEFT_ALIGNMENT
-            cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
-            addMouseListener(object : MouseAdapter() {
-                override fun mouseClicked(e: MouseEvent) {
+        swapTeamContent(card)
+    }
+
+    private fun showTeamEmpty() {
+        val card = centeredCard {
+            add(JBLabel(AllIcons.General.Information).apply { alignmentX = Component.CENTER_ALIGNMENT })
+            add(Box.createVerticalStrut(10))
+            add(JBLabel("You're not on any team yet").apply {
+                font = JBFont.h2().asBold()
+                alignmentX = Component.CENTER_ALIGNMENT
+                horizontalAlignment = SwingConstants.CENTER
+            })
+            add(Box.createVerticalStrut(6))
+            add(JBLabel(
+                "<html><div style='text-align:center;'>Ask your team admin to invite you from the<br/>" +
+                    "web dashboard, then come back and refresh.</div></html>"
+            ).apply {
+                foreground = JBColor.GRAY
+                alignmentX = Component.CENTER_ALIGNMENT
+                horizontalAlignment = SwingConstants.CENTER
+            })
+            add(Box.createVerticalStrut(16))
+            val row = JPanel(FlowLayout(FlowLayout.CENTER, 8, 0)).apply {
+                alignmentX = Component.CENTER_ALIGNMENT
+                isOpaque = false
+            }
+            row.add(JButton("Open dashboard", AllIcons.General.Web).apply {
+                addActionListener {
                     com.intellij.ide.BrowserUtil.browse(
                         settings.backendUrl.replace(":3001", ":5173"),
                     )
                 }
             })
+            row.add(JButton("Refresh", AllIcons.Actions.Refresh).apply {
+                addActionListener { loadTeamsAndDecide() }
+            })
+            add(row)
         }
+        swapTeamContent(card)
+    }
 
-        val inputRow = JPanel(FlowLayout(FlowLayout.LEFT, 6, 0)).apply {
-            alignmentX = Component.LEFT_ALIGNMENT
-            border = JBUI.Borders.empty()
-        }
-        teamIdField.maximumSize = Dimension(Int.MAX_VALUE, teamIdField.preferredSize.height)
-        val saveBtn = JButton("Save").apply {
-            addActionListener {
-                val id = teamIdField.text.trim()
-                if (id.isNotEmpty()) {
-                    settings.teamId = id
+    private fun showTeamPicker(teams: List<Team>) {
+        teamCombo.removeAllItems()
+        teams.forEach { teamCombo.addItem(TeamItem(it)) }
+        teamCombo.maximumSize = Dimension(Int.MAX_VALUE, teamCombo.preferredSize.height)
+
+        val card = centeredCard {
+            add(JBLabel(AllIcons.Nodes.Plugin).apply { alignmentX = Component.CENTER_ALIGNMENT })
+            add(Box.createVerticalStrut(10))
+            add(JBLabel("Pick a team").apply {
+                font = JBFont.h2().asBold()
+                alignmentX = Component.CENTER_ALIGNMENT
+                horizontalAlignment = SwingConstants.CENTER
+            })
+            add(Box.createVerticalStrut(4))
+            add(JBLabel("You're a member of ${teams.size} teams.").apply {
+                foreground = JBColor.GRAY
+                alignmentX = Component.CENTER_ALIGNMENT
+                horizontalAlignment = SwingConstants.CENTER
+            })
+            add(Box.createVerticalStrut(16))
+            add(teamCombo.apply { alignmentX = Component.CENTER_ALIGNMENT })
+            add(Box.createVerticalStrut(14))
+            add(JButton("Use this team").apply {
+                alignmentX = Component.CENTER_ALIGNMENT
+                addActionListener {
+                    val sel = teamCombo.selectedItem as? TeamItem ?: return@addActionListener
+                    settings.teamId = sel.team.id
                     onAuthChanged()
                 }
-            }
+            })
         }
-        inputRow.add(JBLabel("Team ID:"))
-        inputRow.add(teamIdField)
-        inputRow.add(saveBtn)
+        swapTeamContent(card)
+    }
 
-        val openDashboardBtn = JButton("Open dashboard").apply {
-            alignmentX = Component.LEFT_ALIGNMENT
-            addActionListener {
-                com.intellij.ide.BrowserUtil.browse(
-                    settings.backendUrl.replace(":3001", ":5173"),
-                )
-            }
+    private fun showTeamError(message: String) {
+        val card = centeredCard {
+            add(JBLabel(AllIcons.General.Error).apply { alignmentX = Component.CENTER_ALIGNMENT })
+            add(Box.createVerticalStrut(10))
+            add(JBLabel("Couldn't load teams").apply {
+                font = JBFont.h2().asBold()
+                alignmentX = Component.CENTER_ALIGNMENT
+                horizontalAlignment = SwingConstants.CENTER
+            })
+            add(Box.createVerticalStrut(6))
+            add(JBLabel("<html><div style='text-align:center;color:#808080;'>$message</div></html>")
+                .apply {
+                    alignmentX = Component.CENTER_ALIGNMENT
+                    horizontalAlignment = SwingConstants.CENTER
+                })
+            add(Box.createVerticalStrut(14))
+            add(JButton("Retry", AllIcons.Actions.Refresh).apply {
+                alignmentX = Component.CENTER_ALIGNMENT
+                addActionListener { loadTeamsAndDecide() }
+            })
         }
+        swapTeamContent(card)
+    }
 
-        card.add(title)
-        card.add(Box.createVerticalStrut(6))
-        card.add(hint)
-        card.add(Box.createVerticalStrut(14))
-        card.add(inputRow)
-        card.add(Box.createVerticalStrut(12))
-        card.add(openDashboardBtn)
-
+    private fun centeredCard(contents: JPanel.() -> Unit): JComponent {
+        val card = JPanel().apply {
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            border = BorderFactory.createCompoundBorder(
+                JBUI.Borders.customLine(JBColor.border(), 1),
+                JBUI.Borders.empty(22, 28),
+            )
+            contents()
+        }
+        val holder = JPanel(GridBagLayout())
         val gbc = GridBagConstraints().apply {
             gridx = 0; gridy = 0
             weightx = 1.0; weighty = 1.0
             fill = GridBagConstraints.NONE
             anchor = GridBagConstraints.CENTER
         }
-        center.add(card, gbc)
-        root.add(center, BorderLayout.CENTER)
-        return root
+        holder.add(card, gbc)
+        return holder
+    }
+
+    private fun swapTeamContent(content: JComponent) {
+        teamContent.removeAll()
+        teamContent.add(content, BorderLayout.CENTER)
+        teamContent.revalidate()
+        teamContent.repaint()
+    }
+
+    /** Combo-box render wrapper — shows "${name}  (${id-short})". */
+    private data class TeamItem(val team: Team) {
+        override fun toString(): String {
+            val short = team.id.take(8)
+            return "${team.name}   ·   $short"
+        }
     }
 
     private fun buildMainPanel(): JPanel {

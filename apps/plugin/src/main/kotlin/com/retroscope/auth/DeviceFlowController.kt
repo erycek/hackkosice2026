@@ -72,6 +72,7 @@ class DeviceFlowController(private val project: Project?) {
                 val intervalMs = (start.interval.coerceAtLeast(1)) * 1000L
                 val deadlineMs = System.currentTimeMillis() + start.expires_in * 1000L
                 var elapsed = 0
+                var consecutive404s = 0
 
                 while (!cancelled.get() && !indicator.isCanceled) {
                     if (System.currentTimeMillis() > deadlineMs) {
@@ -89,7 +90,30 @@ class DeviceFlowController(private val project: Project?) {
                     indicator.text = "Waiting for approval… (${elapsed}s)"
 
                     val poll = try {
+                        consecutive404s = 0
                         client.pollDeviceFlow(start.device_code)
+                    } catch (t: BackendClient.BackendException) {
+                        // A 404 means the backend has no record of this code.
+                        // If it keeps saying so for a few cycles, nothing we
+                        // can do will change that — bail out with a clear
+                        // message instead of polling forever.
+                        if (t.status == 404) {
+                            consecutive404s++
+                            RetroScopePlugin.LOG.info(
+                                "Poll 404 ($consecutive404s): unknown device_code — backend may have been restarted",
+                            )
+                            if (consecutive404s >= 3) {
+                                fireError(
+                                    callbacks,
+                                    "Sign-in session is no longer valid. " +
+                                        "Please click Sign in again.",
+                                )
+                                return
+                            }
+                            continue
+                        }
+                        RetroScopePlugin.LOG.info("Poll error (will retry): ${t.message}")
+                        continue
                     } catch (t: Throwable) {
                         RetroScopePlugin.LOG.info("Poll error (will retry): ${t.message}")
                         continue
@@ -101,6 +125,11 @@ class DeviceFlowController(private val project: Project?) {
                                 fireError(callbacks, "Backend approved sign-in but returned no session.")
                                 return
                             }
+                            // Clear the status-bar indicator text before we
+                            // return — otherwise "Waiting for approval… (Ns)"
+                            // lingers for a moment while the Task finishes.
+                            indicator.text = "Signed in"
+                            indicator.text2 = ""
                             AuthService.getInstance().saveSession(session)
                             WsClient.getInstance().connect()
                             notifyInfo("Signed in to RetroScope as ${session.user.email}.")

@@ -5,6 +5,7 @@ import { DeviceApprove } from "@/pages/device-approve";
 import { AppShell } from "@/components/layout/app-shell";
 import { Dashboard } from "@/pages/dashboard";
 import { Retro } from "@/pages/retro";
+import { RetroRedirect } from "@/pages/retro-redirect";
 import { Settings } from "@/pages/settings";
 import { AdminTeam } from "@/pages/admin/team";
 import { AdminVocabulary } from "@/pages/admin/vocabulary";
@@ -19,7 +20,7 @@ export function App() {
 
       <Route path="/app" element={<AppShell />}>
         <Route index element={<Dashboard />} />
-        <Route path="retro" element={<Navigate to="/app" replace />} />
+        <Route path="retro" element={<RetroRedirect />} />
         <Route path="retro/:sprintId" element={<Retro />} />
         <Route path="admin/team" element={<AdminTeam />} />
         <Route path="admin/vocabulary" element={<AdminVocabulary />} />

@@ -89,6 +89,20 @@ data class FlagCreateRequest(
 )
 
 @Serializable
+data class Team(
+    val id: String,
+    val name: String,
+    val vocabulary_id: String? = null,
+    val sprint_cadence_days: Int,
+    val anonymity_level: String,
+    val created_at: String,
+    val updated_at: String,
+)
+
+@Serializable
+data class TeamListResponse(val teams: List<Team>)
+
+@Serializable
 data class Sprint(
     val id: String,
     val team_id: String,

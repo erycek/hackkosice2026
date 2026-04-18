@@ -5,7 +5,7 @@ import type {
   SprintState,
 } from "@retroscope/protocol";
 import { getDb } from "../db/index.js";
-import { sprints, type SprintRow } from "../db/schema.js";
+import { sprints, teams, type SprintRow } from "../db/schema.js";
 import { publish, teamChannel } from "../ws/hub.js";
 
 function rowToSprint(row: SprintRow): Sprint {
@@ -63,6 +63,63 @@ export async function getCurrentSprint(teamId: string): Promise<Sprint | null> {
     .orderBy(desc(sprints.startsAt))
     .limit(1);
   return row ? rowToSprint(row) : null;
+}
+
+/**
+ * Returns the team's active sprint, creating one on the fly if none exists.
+ * Sprint length defaults to the team's configured `sprint_cadence_days`.
+ * Naming: "Sprint N" where N = existing-sprint-count + 1.
+ *
+ * This powers the "sprints pick up automatically" UX: a developer can open
+ * the dashboard the moment they join a team without a project manager having
+ * to click "create sprint" first.
+ */
+export async function getOrCreateCurrentSprint(
+  teamId: string,
+): Promise<Sprint | null> {
+  const existing = await getCurrentSprint(teamId);
+  if (existing) return existing;
+
+  const db = getDb();
+  const [team] = await db
+    .select({ cadence: teams.sprintCadenceDays })
+    .from(teams)
+    .where(eq(teams.id, teamId))
+    .limit(1);
+  if (!team) return null;
+
+  const count = await db
+    .select({ id: sprints.id })
+    .from(sprints)
+    .where(eq(sprints.teamId, teamId));
+  const n = count.length + 1;
+
+  const startsAt = new Date();
+  const endsAt = new Date(
+    startsAt.getTime() + team.cadence * 24 * 60 * 60 * 1000,
+  );
+
+  const [inserted] = await db
+    .insert(sprints)
+    .values({
+      teamId,
+      name: `Sprint ${n}`,
+      startsAt,
+      endsAt,
+      state: "active",
+    })
+    .returning();
+  if (!inserted) return null;
+
+  const sprint = rowToSprint(inserted);
+  // Tell every connected client a new sprint just appeared.
+  await publish(teamChannel(teamId), {
+    type: "sprint:updated",
+    ts: new Date().toISOString(),
+    actor_id: null,
+    payload: { sprint },
+  });
+  return sprint;
 }
 
 export async function closeSprint(sprintId: string): Promise<Sprint> {

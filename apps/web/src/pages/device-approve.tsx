@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
 import { api, HttpError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,6 @@ import { toast } from "sonner";
 
 export function DeviceApprove() {
   const { isAuthed, user } = useAuth();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const [userCode, setUserCode] = useState(
     params.get("user_code")?.toUpperCase() ?? "",
@@ -20,6 +19,7 @@ export function DeviceApprove() {
   const [submitting, setSubmitting] = useState(false);
   const [approved, setApproved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const autoApproveTried = useRef(false);
 
   useEffect(() => {
     // If user just logged in and landed here with `next=/device`, keep the code.
@@ -27,13 +27,15 @@ export function DeviceApprove() {
     if (c) setUserCode(c.toUpperCase());
   }, [params]);
 
-  async function submit() {
+  async function submit(codeArg?: string) {
+    const code = (codeArg ?? userCode).trim();
+    if (!code) return;
     setError(null);
     setSubmitting(true);
     try {
       await api("/auth/device/approve", {
         method: "POST",
-        body: { user_code: userCode.trim() },
+        body: { user_code: code },
       });
       setApproved(true);
       toast.success("Approved. You can close this tab.");
@@ -48,6 +50,20 @@ export function DeviceApprove() {
       setSubmitting(false);
     }
   }
+
+  // Auto-approve as soon as we have an authenticated user AND a pre-filled
+  // code (the plugin's verification_uri_complete includes ?user_code=…).
+  // The whole point of the device flow UX is zero-click completion when
+  // nothing is ambiguous.
+  useEffect(() => {
+    if (autoApproveTried.current) return;
+    if (!isAuthed) return;
+    if (!userCode || userCode.length < 4) return;
+    if (approved || submitting) return;
+    autoApproveTried.current = true;
+    void submit(userCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthed, userCode]);
 
   if (!isAuthed) {
     return (
@@ -86,18 +102,19 @@ export function DeviceApprove() {
                 <Check className="h-8 w-8" />
               </div>
               <h1 className="mt-5 text-3xl font-bold tracking-tight">
-                You're signed in on the IDE
+                Connected — return to your IDE
               </h1>
               <p className="mt-3 text-muted-foreground">
-                Head back to IntelliJ — the RetroScope plugin will finish
-                connecting on its own. You can close this tab.
+                The RetroScope plugin in IntelliJ will pick up the signed-in
+                state automatically within a few seconds. You can safely
+                close this tab.
               </p>
               <Button
                 variant="ghost"
                 className="mt-6"
-                onClick={() => navigate("/app")}
+                onClick={() => window.close()}
               >
-                Go to dashboard
+                Close tab
               </Button>
             </div>
           ) : (
@@ -134,11 +151,16 @@ export function DeviceApprove() {
               <Button
                 size="lg"
                 className="mt-6 w-full"
-                onClick={submit}
+                onClick={() => submit()}
                 disabled={submitting || userCode.trim().length < 4}
               >
                 {submitting ? "Approving…" : "Approve IDE"}
               </Button>
+              {autoApproveTried.current && submitting && (
+                <p className="mt-2 text-center text-xs text-muted-foreground">
+                  Approving automatically — no action needed.
+                </p>
+              )}
 
               <p className="mt-6 text-xs text-muted-foreground">
                 Only approve codes that you started from your own IntelliJ

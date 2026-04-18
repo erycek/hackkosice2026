@@ -10,7 +10,7 @@ import { isMember } from "../services/team-service.js";
 import {
   closeSprint,
   createSprint,
-  getCurrentSprint,
+  getOrCreateCurrentSprint,
   getSprint,
   listSprints,
   broadcastSprint,
@@ -69,7 +69,10 @@ export async function sprintRoutes(app: FastifyInstance): Promise<void> {
       reply.code(403).send({ error: { code: "forbidden", message: "not a team member" } });
       return;
     }
-    const sprint = await getCurrentSprint(parsed.data.team_id);
+    // Auto-create a sprint if one doesn't exist, so a fresh team never
+    // hits a "no sprint yet" empty state just because an admin hasn't
+    // clicked "create sprint" on the dashboard.
+    const sprint = await getOrCreateCurrentSprint(parsed.data.team_id);
     reply.send({ sprint });
   });
 
