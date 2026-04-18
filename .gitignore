@@ -10,7 +10,9 @@ dist/
 .turbo/
 
 # Environment
-.env
+# NOTE: .env files are intentionally NOT ignored in this repo — it's a private
+# hackathon repo and we share local-dev credentials so every teammate has the
+# same config. User-specific overrides go in .env.local (still ignored).
 .env.local
 .env.*.local
 
