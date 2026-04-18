@@ -25,7 +25,6 @@ import {
   LayoutGrid,
   RotateCcw,
   Plus,
-  Trophy,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -44,16 +43,10 @@ const STEPS = [
   },
   {
     key: "discuss",
-    label: "Discuss & Act",
+    label: "Action Items",
     icon: ListChecks,
     description:
-      "Create action items, add comments, and link them to flags.",
-  },
-  {
-    key: "commit",
-    label: "Commit",
-    icon: Trophy,
-    description: "Review commitments and wrap up the retrospective.",
+      "Create, edit, and close action items. Link them to flags.",
   },
 ] as const;
 
@@ -85,13 +78,6 @@ export function Retro() {
       i.sprint_id !== sprintId &&
       closedSprintIds.has(i.sprint_id),
   );
-
-  // Stats for wrap-up
-  const completed = actionItems.filter((i) => i.state === "completed").length;
-  const inProgress = actionItems.filter(
-    (i) => i.state === "in_progress",
-  ).length;
-  const open = actionItems.filter((i) => i.state === "open").length;
 
   if (!teamId || !sprintId) {
     return (
@@ -187,16 +173,6 @@ export function Retro() {
               items={actionItems}
               flags={flags}
               onCreate={() => setCreating(true)}
-            />
-          )}
-          {step === 3 && (
-            <StepCommit
-              actionItems={actionItems}
-              carryOverCount={carryOver.length}
-              flagCount={flags.length}
-              completed={completed}
-              inProgress={inProgress}
-              open={open}
             />
           )}
         </motion.div>
@@ -323,107 +299,3 @@ function StepDiscuss({
   );
 }
 
-// ─── Step: Commit ───────────────────────────────────────────────────────────
-
-function StepCommit({
-  actionItems,
-  carryOverCount,
-  flagCount,
-  completed,
-  inProgress,
-  open,
-}: {
-  actionItems: ActionItem[];
-  carryOverCount: number;
-  flagCount: number;
-  completed: number;
-  inProgress: number;
-  open: number;
-}) {
-  const stats = [
-    { label: "Flags reviewed", value: flagCount, color: "text-foreground" },
-    {
-      label: "Carried over",
-      value: carryOverCount,
-      color: "text-muted-foreground",
-    },
-    { label: "Action items", value: actionItems.length, color: "text-foreground" },
-    { label: "Completed", value: completed, color: "text-positive" },
-    { label: "In progress", value: inProgress, color: "text-learning" },
-    { label: "Open", value: open, color: "text-attention" },
-  ];
-
-  return (
-    <div className="space-y-6">
-      {/* Summary stats */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {stats.map((s) => (
-          <Card key={s.label}>
-            <CardContent className="flex flex-col items-center py-5 text-center">
-              <span className={cn("text-2xl font-bold tabular-nums", s.color)}>
-                {s.value}
-              </span>
-              <span className="mt-1 text-xs text-muted-foreground">
-                {s.label}
-              </span>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Action items final list */}
-      {actionItems.length > 0 ? (
-        <Card>
-          <CardContent className="divide-y divide-border p-0">
-            {actionItems.map((item) => (
-              <div key={item.id} className="flex items-center gap-3 px-5 py-3">
-                <div
-                  className={cn(
-                    "h-2.5 w-2.5 shrink-0 rounded-full",
-                    item.state === "completed"
-                      ? "bg-positive"
-                      : item.state === "in_progress"
-                        ? "bg-learning"
-                        : item.state === "abandoned"
-                          ? "bg-muted-foreground/30"
-                          : "bg-attention/60",
-                  )}
-                />
-                <span className="flex-1 text-sm font-medium truncate">
-                  {item.title}
-                </span>
-                {item.external_ref && (
-                  <span className="text-xs font-mono text-muted-foreground">
-                    {item.external_ref}
-                  </span>
-                )}
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "text-[10px]",
-                    item.state === "completed" && "border-positive/40 text-positive",
-                    item.state === "in_progress" && "border-learning/40 text-learning",
-                    item.state === "open" && "border-attention/40 text-attention",
-                  )}
-                >
-                  {item.state.replace("_", " ")}
-                </Badge>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center py-12 text-center">
-            <ListChecks className="h-10 w-10 text-muted-foreground/40" />
-            <h3 className="mt-4 text-lg font-semibold">No action items yet</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Go back to "Discuss & Act" to create action items before wrapping
-              up.
-            </p>
-          </CardContent>
-        </Card>
-      )}
-    </div>
-  );
-}
