@@ -9,6 +9,7 @@ import com.retroscope.model.DeviceFlowStartResponse
 import com.retroscope.model.Flag
 import com.retroscope.model.FlagCreateRequest
 import com.retroscope.model.FlagListResponse
+import com.retroscope.model.FlagResponse
 import com.retroscope.model.SessionUser
 import com.retroscope.model.TeamListResponse
 import com.retroscope.settings.RetroSettings
@@ -85,7 +86,8 @@ class BackendClient {
         val bodyJson = json.encodeToString(FlagCreateRequest.serializer(), request)
         val req = authedPost("/flags", bodyJson)
         val body = send(req)
-        return json.decodeFromString(Flag.serializer(), body)
+        // Backend envelope is `{ flag: {...} }`, not a bare Flag object.
+        return json.decodeFromString(FlagResponse.serializer(), body).flag
     }
 
     fun currentSprint(teamId: String): CurrentSprintResponse {

@@ -20,6 +20,10 @@ dependencies {
     // Kotlin 2.1.x + kotlinx-serialization 1.7.x are mutually compatible.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
+    // JUnit 4 — matches the IntelliJ Platform test framework (which is JUnit 4
+    // based). Pure-Kotlin unit tests can use it without needing the IDE sandbox.
+    testImplementation("junit:junit:4.13.2")
+
     intellijPlatform {
         intellijIdeaCommunity(providers.gradleProperty("platformVersion").get())
         bundledPlugins("com.intellij.java", "Git4Idea", "org.jetbrains.kotlin")
@@ -39,9 +43,7 @@ intellijPlatform {
 }
 
 tasks {
-    test {
-        useJUnitPlatform()
-    }
+    // IntelliJ Platform tests are JUnit 4 based — don't switch to JUnit Platform.
 
     // IntelliJ sandboxes inherit Gradle's default heap which is too tight for a
     // full IDE; exit code 137 (SIGKILL, OOM) is the symptom. Give the sandbox

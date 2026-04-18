@@ -58,10 +58,14 @@ class DeviceFlowController(private val project: Project?) {
                     return
                 }
 
-                // Open browser + notify UI to show the code.
+                // Open browser + notify UI to show the code. Prefer the
+                // "_complete" URL so the user_code is pre-filled — combined
+                // with the web side's auto-approve effect, this means the
+                // signed-in user doesn't have to type or paste anything.
+                val browseUri = start.verification_uri_complete ?: start.verification_uri
                 ApplicationManager.getApplication().invokeLater {
                     try {
-                        BrowserUtil.browse(start.verification_uri)
+                        BrowserUtil.browse(browseUri)
                     } catch (t: Throwable) {
                         RetroScopePlugin.LOG.warn("BrowserUtil.browse failed", t)
                     }
@@ -121,10 +125,22 @@ class DeviceFlowController(private val project: Project?) {
 
                     when (poll.status) {
                         "approved" -> {
-                            val session = poll.session ?: run {
-                                fireError(callbacks, "Backend approved sign-in but returned no session.")
+                            val sInfo = poll.session
+                            val user = poll.user
+                            if (sInfo == null || user == null) {
+                                fireError(
+                                    callbacks,
+                                    "Backend approved sign-in but returned an unexpected shape.",
+                                )
                                 return
                             }
+                            // Compose the plugin-internal Session (which nests
+                            // user) from the backend's flat response.
+                            val session = com.retroscope.model.Session(
+                                jwt = sInfo.jwt,
+                                expires_at = sInfo.expires_at,
+                                user = user,
+                            )
                             // Clear the status-bar indicator text before we
                             // return — otherwise "Waiting for approval… (Ns)"
                             // lingers for a moment while the Task finishes.
@@ -132,7 +148,7 @@ class DeviceFlowController(private val project: Project?) {
                             indicator.text2 = ""
                             AuthService.getInstance().saveSession(session)
                             WsClient.getInstance().connect()
-                            notifyInfo("Signed in to RetroScope as ${session.user.email}.")
+                            notifyInfo("Signed in to RetroScope as ${user.email}.")
                             ApplicationManager.getApplication().invokeLater { callbacks.onApproved() }
                             return
                         }

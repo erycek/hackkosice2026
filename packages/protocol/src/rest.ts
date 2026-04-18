@@ -180,11 +180,15 @@ export const CreateFlagRequestSchema = z.object({
   category: FlagCategorySchema,
   label: z.string().min(1),
   note: z.string().nullable().optional(),
-  psi_path: z.string().optional(),
+  // .nullable().optional() — client may send undefined (omit), explicit null
+  // (plugin's Dto uses nullable Kotlin fields that serialize as null), or a
+  // real value. Plain .optional() would reject null with "Expected string,
+  // received null".
+  psi_path: z.string().nullable().optional(),
   file_path: z.string(),
-  git_blob_sha: z.string().optional(),
-  line_start: z.number().int().nonnegative().optional(),
-  line_end: z.number().int().nonnegative().optional(),
+  git_blob_sha: z.string().nullable().optional(),
+  line_start: z.number().int().nonnegative().nullable().optional(),
+  line_end: z.number().int().nonnegative().nullable().optional(),
 });
 export type CreateFlagRequest = z.infer<typeof CreateFlagRequestSchema>;
 

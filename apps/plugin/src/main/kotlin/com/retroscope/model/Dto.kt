@@ -32,14 +32,28 @@ data class DeviceFlowStartResponse(
     val device_code: String,
     val user_code: String,
     val verification_uri: String,
+    val verification_uri_complete: String? = null,
     val expires_in: Int,
     val interval: Int,
+)
+
+/** Flat session shape returned by the backend (no nested user). */
+@Serializable
+data class DeviceSessionInfo(
+    val id: String,
+    val user_id: String,
+    val jwt: String,
+    val expires_at: String,
+    val created_at: String? = null,
+    val updated_at: String? = null,
 )
 
 @Serializable
 data class DeviceFlowPollResponse(
     val status: String,            // "pending" | "approved" | "denied" | "expired"
-    val session: Session? = null,
+    // Backend returns session + user as SIBLINGS (not session.user nested).
+    val session: DeviceSessionInfo? = null,
+    val user: SessionUser? = null,
     val error: String? = null,
 )
 
@@ -72,6 +86,10 @@ data class Flag(
 
 @Serializable
 data class FlagListResponse(val flags: List<Flag>)
+
+/** Envelope returned by POST /flags and PATCH /flags/:id. */
+@Serializable
+data class FlagResponse(val flag: Flag)
 
 /** Request body for POST /flags. */
 @Serializable
