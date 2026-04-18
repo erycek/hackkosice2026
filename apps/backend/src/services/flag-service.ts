@@ -103,7 +103,7 @@ export async function updateFlag(
 export async function deleteFlag(
   actorId: string,
   req: DeleteFlagRequest,
-): Promise<{ flag_id: string; team_id: string; sprint_id: string }> {
+): Promise<{ flag_id: string; team_id: string; sprint_id: string | null }> {
   const db = getDb();
   const [row] = await db
     .select()

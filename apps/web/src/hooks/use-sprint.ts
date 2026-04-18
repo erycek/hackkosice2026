@@ -13,6 +13,9 @@ import type {
   CreateSprintResponse,
   CloseSprintResponse,
   Sprint,
+  UpdateActionItemRequest,
+  UpdateActionItemResponse,
+  GenerateAgendaResponse,
 } from "@retroscope/protocol";
 import { useRealtimeStore } from "@/stores/realtime-store";
 import { useEffect } from "react";
@@ -118,6 +121,43 @@ export function useUpdateActionItemState() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["action-items"] });
     },
+  });
+}
+
+export function useUpdateActionItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: UpdateActionItemRequest) => {
+      const { action_item_id, ...rest } = args;
+      return api<UpdateActionItemResponse>(`/action-items/${action_item_id}`, {
+        method: "PATCH",
+        body: rest,
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["action-items"] });
+    },
+  });
+}
+
+export function useGenerateAgenda() {
+  return useMutation({
+    mutationFn: (sprintId: string) =>
+      api<GenerateAgendaResponse>(`/sprints/${sprintId}/agenda`, {
+        method: "POST",
+        body: {},
+      }),
+  });
+}
+
+export function useTeamActionItems(teamId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["action-items", "team", teamId],
+    enabled: !!teamId,
+    queryFn: () =>
+      api<ListActionItemsResponse>("/action-items", {
+        query: { team_id: teamId! },
+      }),
   });
 }
 

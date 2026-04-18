@@ -15,6 +15,7 @@ export const VocabularyModeValues = [
   "work-reflection",
   "feeling-based",
   "minimal",
+  "sprint-health",
   "custom",
 ] as const;
 export const VocabularyModeSchema = z.enum(VocabularyModeValues);

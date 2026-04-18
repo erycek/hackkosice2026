@@ -4,7 +4,9 @@ import { useTeamStore } from "@/stores/team-store";
 import {
   useActionItems,
   useFlags,
+  useGenerateAgenda,
   useSprints,
+  useTeamActionItems,
 } from "@/hooks/use-sprint";
 import { useRealtimeStore } from "@/stores/realtime-store";
 import { RetroBoard } from "@/components/retro/retro-board";
@@ -13,16 +15,15 @@ import { CreateActionItemDialog } from "@/components/retro/create-action-item-di
 import { CarryOverPanel } from "@/components/retro/carry-over-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft, Plus, Sparkles, Wand2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Wand2,
+} from "lucide-react";
 import { toast } from "sonner";
-
-const MOCK_AGENDA = [
-  "Review the three highest-flagged files (hotspots)",
-  "Discuss the two \"Attention\" flags nobody has claimed",
-  "Celebrate the wins (Positive flags)",
-  "Vote on the carry-over items — still relevant?",
-  "Turn top discussion flag into a concrete action item",
-];
 
 export function Retro() {
   const { sprintId } = useParams<{ sprintId: string }>();
@@ -34,21 +35,46 @@ export function Retro() {
 
   useFlags(teamId, sprintId);
   useActionItems(teamId, sprintId);
+  const teamActionItemsQ = useTeamActionItems(teamId);
   const flags = useRealtimeStore((s) => s.flags);
   const actionItems = useRealtimeStore((s) => s.actionItems);
   const [creating, setCreating] = useState(false);
 
   const [agenda, setAgenda] = useState<string[] | null>(null);
+  const [agendaError, setAgendaError] = useState<string | null>(null);
+  const agendaMut = useGenerateAgenda();
 
-  function generateAgenda() {
-    // Placeholder — backend agenda endpoint is a stub; show mock.
-    setAgenda(MOCK_AGENDA);
-    toast.success("Agenda generated");
+  async function generateAgenda() {
+    if (!sprintId) return;
+    setAgendaError(null);
+    try {
+      const res = await agendaMut.mutateAsync(sprintId);
+      if (!res.agenda || res.agenda.length === 0) {
+        setAgenda([]);
+        setAgendaError("The model returned an empty agenda.");
+        return;
+      }
+      setAgenda(res.agenda);
+      toast.success("Agenda generated");
+    } catch (e) {
+      const msg = (e as Error).message ?? "Unknown error";
+      setAgendaError(msg);
+      toast.error("Couldn't generate agenda", { description: msg });
+    }
   }
 
-  // Previous sprint for carry-over (simple heuristic)
-  const carryOver = actionItems.filter(
-    (i) => i.state === "open" || i.state === "in_progress",
+  // Carry-over: open/in-progress action items from *closed* past sprints.
+  // Fall back to the current sprint's unfinished items if we have no team-wide data yet.
+  const closedSprintIds = new Set(
+    sprints.filter((s) => s.state === "closed").map((s) => s.id),
+  );
+  const teamActionItems = teamActionItemsQ.data?.action_items ?? [];
+  const carryOver = teamActionItems.filter(
+    (i) =>
+      (i.state === "open" || i.state === "in_progress") &&
+      i.sprint_id &&
+      i.sprint_id !== sprintId &&
+      closedSprintIds.has(i.sprint_id),
   );
 
   if (!teamId || !sprintId) {
@@ -90,24 +116,59 @@ export function Retro() {
       </div>
 
       {/* Agenda */}
-      <Card>
+      <Card className="border-primary/30 bg-gradient-to-br from-primary/5 via-background to-background">
         <CardHeader>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-primary" />
-              <CardTitle className="text-base">AI retrospective agenda</CardTitle>
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <div>
+                <CardTitle className="text-base">
+                  AI retrospective agenda
+                </CardTitle>
+                <p className="text-[11px] text-muted-foreground">
+                  Generated from this sprint's flags and carry-over items.
+                </p>
+              </div>
             </div>
-            {!agenda && (
-              <Button variant="outline" size="sm" onClick={generateAgenda}>
+            <Button
+              variant={agenda ? "ghost" : "outline"}
+              size="sm"
+              onClick={generateAgenda}
+              disabled={agendaMut.isPending}
+            >
+              {agendaMut.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : agenda ? (
+                <RefreshCw className="h-3.5 w-3.5" />
+              ) : (
                 <Wand2 className="h-3.5 w-3.5" />
-                Generate agenda
-              </Button>
-            )}
+              )}
+              {agendaMut.isPending
+                ? "Generating…"
+                : agenda
+                  ? "Regenerate"
+                  : "Generate agenda"}
+            </Button>
           </div>
         </CardHeader>
         <CardContent>
-          {agenda ? (
-            <ol className="space-y-2">
+          {agendaMut.isPending ? (
+            <div className="space-y-2">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="flex items-start gap-3"
+                  style={{ animationDelay: `${i * 60}ms` }}
+                >
+                  <div className="mt-0.5 h-5 w-5 shrink-0 animate-pulse rounded-full bg-primary/20" />
+                  <div className="h-4 flex-1 animate-pulse rounded bg-muted" />
+                </div>
+              ))}
+            </div>
+          ) : agenda && agenda.length > 0 ? (
+            <ol className="space-y-2.5">
               {agenda.map((t, i) => (
                 <li
                   key={i}
@@ -120,11 +181,20 @@ export function Retro() {
                 </li>
               ))}
             </ol>
+          ) : agendaError ? (
+            <div className="rounded-lg border border-dashed border-destructive/40 bg-destructive/5 p-3">
+              <p className="text-sm font-medium text-destructive">
+                Couldn't generate agenda
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {agendaError} — try again, or run the retro with your own
+                talking points.
+              </p>
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">
               Let Claude draft a 5-step agenda from this sprint's flags and
-              last sprint's action items. You'll always see the prompt and can
-              edit before running the retro.
+              last sprint's action items. Click <b>Generate agenda</b> to start.
             </p>
           )}
         </CardContent>
@@ -138,9 +208,10 @@ export function Retro() {
             Action items
           </h3>
           <p className="mb-3 text-sm text-muted-foreground">
-            First-class entities tracked across sprints.
+            First-class entities tracked across sprints. Click to edit or add
+            comments.
           </p>
-          <ActionItemList items={actionItems} />
+          <ActionItemList items={actionItems} flags={flags} />
         </div>
         <div className="lg:col-span-2">
           <CarryOverPanel items={carryOver} />

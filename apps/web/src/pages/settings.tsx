@@ -25,7 +25,7 @@ export function Settings() {
         <CardContent className="flex items-center gap-4">
           <Avatar className="h-14 w-14">
             {user?.avatar_url && (
-              <AvatarImage src={user.avatar_url} alt={user.name} />
+              <AvatarImage src={user.avatar_url} alt={user.name ?? "user"} />
             )}
             <AvatarFallback className="text-base">
               {initials(user?.name)}

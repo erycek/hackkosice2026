@@ -9,6 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node --env-file=.env dist/index.js",
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
+    "seed:demo": "tsx --env-file=.env scripts/seed-demo.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

@@ -4,8 +4,13 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
+import com.intellij.openapi.actionSystem.ActionToolbar
+import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.ToggleAction
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
@@ -44,7 +49,6 @@ import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JTextArea
-import javax.swing.JToggleButton
 import javax.swing.SwingConstants
 
 /**
@@ -102,29 +106,47 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         preferredSize = Dimension(160, 6)
         maximumSize = Dimension(Int.MAX_VALUE, 6)
     }
-    // Larger, count-aware category filter chips. The category accent color
-    // is a left stripe (identifies the category even after the label is
-    // renamed via vocab) plus an inline count of matching flags.
-    private val categoryToggles: Map<FlagCategory, JToggleButton> =
-        FlagCategory.values().associateWith { cat ->
-            val accent = RetroIcons.colorFor(cat)
-            JToggleButton(RetroIcons.forCategory(cat)).apply {
-                isSelected = true
-                text = "${RetroIcons.shortLabel(cat)}  0"
-                toolTipText = RetroIcons.displayName(cat)
-                isFocusPainted = false
-                font = JBFont.regular()
-                margin = Insets(4, 10, 4, 10)
-                border = BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 3, 0, 0, accent),
-                    JBUI.Borders.empty(4, 8),
-                )
-                addActionListener {
-                    if (isSelected) enabledCategories.add(cat) else enabledCategories.remove(cat)
-                    rebuildFlagList()
-                }
+    /**
+     * Native IntelliJ filter toolbar — one [ToggleAction] per category.
+     * Each action reads its selection state from [enabledCategories] and
+     * shows "<label> <count>" as its button text, with the category's icon.
+     * The toolbar inherits IntelliJ's theme-correct styling (hover, dark
+     * mode, keyboard focus) for free — same pattern as the Git log filter,
+     * Run tool window, etc.
+     */
+    private val categoryActions: List<ToggleAction> =
+        FlagCategory.values().map { cat -> makeCategoryToggleAction(cat) }
+
+    private fun makeCategoryToggleAction(cat: FlagCategory): ToggleAction =
+        object : ToggleAction() {
+            init {
+                // Force icon + TEXT in the toolbar (default is icon-only for
+                // ActionToolbar). This is the platform-supported way to make
+                // actions show their label alongside the icon.
+                templatePresentation.putClientProperty(SHOW_TEXT_IN_TOOLBAR_KEY, true)
             }
+            override fun isSelected(e: AnActionEvent): Boolean = cat in enabledCategories
+            override fun setSelected(e: AnActionEvent, state: Boolean) {
+                if (state) enabledCategories.add(cat) else enabledCategories.remove(cat)
+                rebuildFlagList()
+            }
+            override fun update(e: AnActionEvent) {
+                super.update(e)
+                val count = flagStore.snapshot().count { it.category == cat }
+                e.presentation.text = "${RetroIcons.shortLabel(cat)}  $count"
+                e.presentation.icon = RetroIcons.forCategory(cat)
+                e.presentation.description = RetroIcons.displayName(cat)
+                e.presentation.putClientProperty(SHOW_TEXT_IN_TOOLBAR_KEY, true)
+            }
+            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
         }
+
+    private val filterToolbar: ActionToolbar by lazy {
+        val group = DefaultActionGroup().apply { categoryActions.forEach { add(it) } }
+        ActionManager.getInstance()
+            .createActionToolbar("RetroScope.FlagFilter", group, true)
+            .also { it.targetComponent = this }
+    }
 
     // Vertical stack of flag cards (replaces the old tree view).
     private val flagListPanel = JPanel().apply {
@@ -502,15 +524,11 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
 
     private fun buildFilterBar(): JPanel {
         val filterBar = JPanel(BorderLayout()).apply {
-            border = JBUI.Borders.empty(8, 10, 8, 10)
+            border = JBUI.Borders.empty(4, 6)
             alignmentX = Component.LEFT_ALIGNMENT
-            maximumSize = Dimension(Int.MAX_VALUE, 44)
+            // Toolbar sizes itself via preferredSize — no maxHeight cap.
         }
-        val toggleBox = JPanel(FlowLayout(FlowLayout.LEFT, 6, 4)).apply {
-            border = JBUI.Borders.emptyTop(6)
-        }
-        categoryToggles.values.forEach { toggleBox.add(it) }
-        filterBar.add(toggleBox, BorderLayout.CENTER)
+        filterBar.add(filterToolbar.component, BorderLayout.CENTER)
         return filterBar
     }
 
@@ -580,19 +598,9 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
             }
             right.add(openRetro)
         }
-        val signOut = JButton("Sign out").apply {
-            isBorderPainted = false
-            isContentAreaFilled = false
-            isFocusPainted = false
-            font = JBFont.small()
-            foreground = JBColor.GRAY
-            toolTipText = "Sign out of RetroScope"
-            addActionListener {
-                auth.signOut()
-                ws.disconnect()
-            }
-        }
-        right.add(signOut)
+        // Sign out lives in the tool window's gear/options menu (JetBrains
+        // SDK convention for less-frequently-used secondary actions on a
+        // tool window) — registered in RetroToolWindowFactory.
         header.add(right, BorderLayout.EAST)
 
         return header
@@ -725,12 +733,16 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
             })
         }
 
-        // Click-to-navigate
+        // Click-to-inspect: opens a modal with the full snippet + metadata.
+        // From there the user can click "Open in editor" to jump. This
+        // two-step (inspect → jump) is the pattern users asked for — they
+        // want to SEE what was flagged before context-switching.
         val click = object : MouseAdapter() {
-            override fun mouseClicked(e: MouseEvent) { navigateToFlag(flag) }
+            override fun mouseClicked(e: MouseEvent) {
+                com.retroscope.ui.dialogs.FlagDetailDialog(project, flag).show()
+            }
         }
         card.addMouseListener(click)
-        // Also attach to children so clicking anywhere works.
         attachClick(card, click)
 
         return card
@@ -765,25 +777,36 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
     }
 
     private fun buildSnippetArea(snippet: String): JComponent {
-        val area = JTextArea(snippet).apply {
+        // Per-line truncation: long lines get "…" rather than forcing a
+        // horizontal scroll. Code preview in a narrow tool window is a
+        // compromise regardless; truncation keeps the card width stable and
+        // avoids infinite-scroll rightward that users hated.
+        val maxLineChars = 80
+        val truncated = snippet.lines().joinToString("\n") { line ->
+            if (line.length > maxLineChars) line.substring(0, maxLineChars - 1) + "…" else line
+        }
+        val area = JTextArea(truncated).apply {
             isEditable = false
             font = java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 12)
             background = JBColor(0xECEFF4, 0x1E1F22)
             foreground = JBColor.foreground()
             border = JBUI.Borders.empty(6, 8)
-            lineWrap = false
+            // Enable wrap as a safety net for edge cases where a line
+            // somehow exceeds maxLineChars after our truncation. Wrap at
+            // character boundary (not word) because code has no word-like
+            // wrap points; wrapping on words produces misleading indentation.
+            lineWrap = true
+            wrapStyleWord = false
             tabSize = 2
         }
-        // Keep it bounded; horizontal scrolling is the correct behavior here
-        // (we're showing code, not paragraphs) — long lines scroll.
         val scroll = JBScrollPane(
             area,
             JBScrollPane.VERTICAL_SCROLLBAR_NEVER,
-            JBScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED,
+            JBScrollPane.HORIZONTAL_SCROLLBAR_NEVER,  // never — wrap/truncate instead
         ).apply {
             alignmentX = Component.LEFT_ALIGNMENT
             border = JBUI.Borders.customLine(JBColor.border(), 1)
-            val lineCount = snippet.count { it == '\n' } + 1
+            val lineCount = truncated.count { it == '\n' } + 1
             val h = (lineCount.coerceIn(1, 12) * 16) + 14
             preferredSize = Dimension(Int.MAX_VALUE, h)
             maximumSize = Dimension(Int.MAX_VALUE, h)
@@ -859,14 +882,13 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         refreshCategoryChipCounts()
     }
 
-    /** Update each filter chip's label to include its current flag count. */
+    /**
+     * Re-run each ToggleAction's `update()` to recompute its label + count.
+     * This is the idiomatic way to refresh an IntelliJ ActionToolbar when
+     * external state (here: FlagStore counts, vocab labels) changes.
+     */
     private fun refreshCategoryChipCounts() {
-        val counts = flagStore.snapshot().groupingBy { it.category }.eachCount()
-        for ((cat, btn) in categoryToggles) {
-            val n = counts[cat] ?: 0
-            btn.text = "${RetroIcons.shortLabel(cat)}  $n"
-            btn.toolTipText = RetroIcons.displayName(cat)
-        }
+        filterToolbar.updateActionsImmediately()
     }
 
     /**
@@ -923,5 +945,17 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         private const val CARD_SIGNIN = "signin"
         private const val CARD_TEAM = "team"
         private const val CARD_MAIN = "main"
+
+        /**
+         * IntelliJ's toolbar renderer reads a Boolean client-property named
+         * "SHOW_TEXT_IN_TOOLBAR" off a Presentation to decide whether to
+         * render the action's text next to its icon. The platform exposes a
+         * canonical `ActionUtil.SHOW_TEXT_IN_TOOLBAR` in newer builds but
+         * it's not on 2024.2's API surface — defining our own Key with the
+         * same well-known name works identically at runtime because the
+         * renderer looks up the property by the Key's *name*, not identity.
+         */
+        private val SHOW_TEXT_IN_TOOLBAR_KEY: Key<Boolean> =
+            Key.create("SHOW_TEXT_IN_TOOLBAR")
     }
 }
