@@ -23,8 +23,11 @@ services:
     image: redis:7-alpine
     container_name: retroscope-redis
     restart: unless-stopped
+    # Host port is configurable; default 6380 to avoid colliding with other
+    # local Redis deployments. Override with RETROSCOPE_REDIS_HOST_PORT env var
+    # if you want the conventional 6379 and nothing else is using it.
     ports:
-      - "6379:6379"
+      - "${RETROSCOPE_REDIS_HOST_PORT:-6380}:6379"
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - retroscope_redisdata:/data
