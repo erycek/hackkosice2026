@@ -10,15 +10,13 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.components.JBTextField
-import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
 import com.retroscope.auth.AuthService
-import com.retroscope.flags.FlagCreationDialog
 import com.retroscope.model.Flag
 import com.retroscope.model.FlagCategory
 import com.retroscope.model.Team
@@ -45,14 +43,9 @@ import javax.swing.BoxLayout
 import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
+import javax.swing.JTextArea
 import javax.swing.JToggleButton
-import javax.swing.JTree
 import javax.swing.SwingConstants
-import javax.swing.event.DocumentEvent
-import javax.swing.event.DocumentListener
-import javax.swing.tree.DefaultMutableTreeNode
-import javax.swing.tree.DefaultTreeCellRenderer
-import javax.swing.tree.DefaultTreeModel
 
 /**
  * Tool window panel with three states managed by a CardLayout:
@@ -75,7 +68,6 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
     private val vocab = VocabularyState.getInstance()
 
     /* ---------- filter state ---------- */
-    private var textQuery: String = ""
     private val enabledCategories = FlagCategory.values().toMutableSet()
 
     /* ---------- card layout ---------- */
@@ -92,41 +84,56 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         foreground = JBColor.GRAY
         font = JBFont.small()
     }
-    private val sprintLabel = JBLabel("No sprint").apply {
+
+    // Sprint progress card widgets
+    private val sprintNameLabel = JBLabel("No sprint").apply {
+        font = JBFont.regular().asBold()
+    }
+    private val sprintRangeLabel = JBLabel("").apply {
         foreground = JBColor.GRAY
         font = JBFont.small()
     }
-    private val searchField = JBTextField().apply {
-        emptyText.text = "Search flags…"
+    private val sprintDaysLeftLabel = JBLabel("").apply {
+        foreground = JBColor.GRAY
+        font = JBFont.small()
     }
+    private val progressBar = javax.swing.JProgressBar(0, 100).apply {
+        isStringPainted = false
+        preferredSize = Dimension(160, 6)
+        maximumSize = Dimension(Int.MAX_VALUE, 6)
+    }
+    // Larger, count-aware category filter chips. The category accent color
+    // is a left stripe (identifies the category even after the label is
+    // renamed via vocab) plus an inline count of matching flags.
     private val categoryToggles: Map<FlagCategory, JToggleButton> =
         FlagCategory.values().associateWith { cat ->
             val accent = RetroIcons.colorFor(cat)
             JToggleButton(RetroIcons.forCategory(cat)).apply {
                 isSelected = true
-                text = RetroIcons.shortLabel(cat)
+                text = "${RetroIcons.shortLabel(cat)}  0"
                 toolTipText = RetroIcons.displayName(cat)
                 isFocusPainted = false
+                font = JBFont.regular()
+                margin = Insets(4, 10, 4, 10)
                 border = BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 2, 0, 0, accent),
-                    JBUI.Borders.empty(2, 6),
+                    BorderFactory.createMatteBorder(0, 3, 0, 0, accent),
+                    JBUI.Borders.empty(4, 8),
                 )
                 addActionListener {
                     if (isSelected) enabledCategories.add(cat) else enabledCategories.remove(cat)
-                    rebuildTree()
+                    rebuildFlagList()
                 }
             }
         }
-    private val rootNode = DefaultMutableTreeNode("Flags")
-    private val treeModel = DefaultTreeModel(rootNode)
-    private val tree = Tree(treeModel).apply {
-        isRootVisible = false
-        showsRootHandles = true
-        cellRenderer = RetroTreeRenderer()
-        border = JBUI.Borders.empty(2, 4)
+
+    // Vertical stack of flag cards (replaces the old tree view).
+    private val flagListPanel = JPanel().apply {
+        layout = BoxLayout(this, BoxLayout.Y_AXIS)
+        border = JBUI.Borders.empty(8, 10)
     }
-    private val treeScroll = JBScrollPane(tree).apply {
+    private val flagListScroll = JBScrollPane(flagListPanel).apply {
         border = JBUI.Borders.customLine(JBColor.border(), 1, 0, 0, 0)
+        verticalScrollBar.unitIncrement = 16
     }
     private val centerCard = JPanel(BorderLayout())
     private val emptyState = buildEmptyState()
@@ -160,12 +167,13 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         }
     }
     private val flagListener: () -> Unit = {
-        ApplicationManager.getApplication().invokeLater { rebuildTree() }
+        ApplicationManager.getApplication().invokeLater {
+            rebuildFlagList()
+            refreshCategoryChipCounts()
+        }
     }
     private val sprintListener: () -> Unit = {
-        ApplicationManager.getApplication().invokeLater {
-            sprintLabel.text = sprintState.sprint?.name?.let { "Sprint: $it" } ?: "No active sprint"
-        }
+        ApplicationManager.getApplication().invokeLater { refreshSprintCard() }
     }
     private val vocabListener: () -> Unit = {
         ApplicationManager.getApplication().invokeLater { refreshCategoryChipLabels() }
@@ -177,22 +185,6 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         cardHost.add(teamPanel, CARD_TEAM)
         cardHost.add(mainPanel, CARD_MAIN)
         add(cardHost, BorderLayout.CENTER)
-
-        tree.addMouseListener(object : MouseAdapter() {
-            override fun mouseClicked(e: MouseEvent) {
-                if (e.clickCount == 2) navigateToSelected()
-            }
-        })
-
-        searchField.document.addDocumentListener(object : DocumentListener {
-            override fun insertUpdate(e: DocumentEvent) = refresh()
-            override fun removeUpdate(e: DocumentEvent) = refresh()
-            override fun changedUpdate(e: DocumentEvent) = refresh()
-            private fun refresh() {
-                textQuery = searchField.text.trim()
-                rebuildTree()
-            }
-        })
 
         auth.addListener(authListener)
         ws.addStateListener(wsStateListener)
@@ -222,7 +214,9 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
                 ws.connect()
                 sprintState.refreshAsync()
                 vocab.refreshAsync()
-                rebuildTree()
+                rebuildFlagList()
+                refreshSprintCard()
+                refreshCategoryChipCounts()
             }
         }
         // CardLayout doesn't always force an immediate repaint after show() —
@@ -479,105 +473,120 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
     private fun buildMainPanel(): JPanel {
         val root = JPanel(BorderLayout())
 
-        val header = buildSignedInHeader(showSettings = true, showRefresh = true)
-
-        val filterBar = JPanel(BorderLayout()).apply {
-            border = JBUI.Borders.empty(6, 8, 6, 8)
-        }
-        filterBar.add(searchField, BorderLayout.CENTER)
-        val toggleBox = JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
-            border = JBUI.Borders.emptyLeft(8)
-        }
-        categoryToggles.values.forEach { toggleBox.add(it) }
-        filterBar.add(toggleBox, BorderLayout.EAST)
-
-        val top = JPanel(BorderLayout())
-        top.add(header, BorderLayout.NORTH)
-        top.add(filterBar, BorderLayout.SOUTH)
+        // Top stack: header → sprint card → filter bar.
+        val top = JPanel()
+        top.layout = BoxLayout(top, BoxLayout.Y_AXIS)
+        top.add(buildSignedInHeader(showSettings = false, showRefresh = false))
+        top.add(buildSprintCard())
+        top.add(buildFilterBar())
         root.add(top, BorderLayout.NORTH)
 
-        centerCard.add(treeScroll, BorderLayout.CENTER)
+        centerCard.add(flagListScroll, BorderLayout.CENTER)
         root.add(centerCard, BorderLayout.CENTER)
 
+        // Minimal footer — just WS status now that sprint info has moved up.
         val footer = JPanel(BorderLayout()).apply {
             border = JBUI.Borders.compound(
                 JBUI.Borders.customLine(JBColor.border(), 1, 0, 0, 0),
-                JBUI.Borders.empty(5, 10),
+                JBUI.Borders.empty(4, 10),
             )
         }
-        val left = JPanel(FlowLayout(FlowLayout.LEFT, 6, 0)).apply {
+        footer.add(JPanel(FlowLayout(FlowLayout.LEFT, 6, 0)).apply {
             add(JBLabel("●").apply { foreground = JBColor.GRAY; font = JBFont.small() })
             add(wsStatus)
-        }
-        val right = JPanel(FlowLayout(FlowLayout.RIGHT, 6, 0))
-        right.add(sprintLabel)
-        footer.add(left, BorderLayout.WEST)
-        footer.add(right, BorderLayout.EAST)
+        }, BorderLayout.WEST)
         root.add(footer, BorderLayout.SOUTH)
 
         return root
     }
 
+    private fun buildFilterBar(): JPanel {
+        val filterBar = JPanel(BorderLayout()).apply {
+            border = JBUI.Borders.empty(8, 10, 8, 10)
+            alignmentX = Component.LEFT_ALIGNMENT
+            maximumSize = Dimension(Int.MAX_VALUE, 44)
+        }
+        val toggleBox = JPanel(FlowLayout(FlowLayout.LEFT, 6, 4)).apply {
+            border = JBUI.Borders.emptyTop(6)
+        }
+        categoryToggles.values.forEach { toggleBox.add(it) }
+        filterBar.add(toggleBox, BorderLayout.CENTER)
+        return filterBar
+    }
+
+    /**
+     * Sprint progress card: name + date range + progress bar + days left.
+     * Updates live via the sprintListener whenever SprintState changes (which
+     * in turn is driven by WS `sprint:updated` events — no manual refresh).
+     */
+    private fun buildSprintCard(): JPanel {
+        val card = JPanel(BorderLayout()).apply {
+            border = JBUI.Borders.compound(
+                JBUI.Borders.customLine(JBColor.border(), 0, 0, 1, 0),
+                JBUI.Borders.empty(10, 12),
+            )
+            alignmentX = Component.LEFT_ALIGNMENT
+            maximumSize = Dimension(Int.MAX_VALUE, 72)
+        }
+        val top = JPanel(BorderLayout()).apply { isOpaque = false }
+        top.add(sprintNameLabel, BorderLayout.WEST)
+        top.add(sprintDaysLeftLabel, BorderLayout.EAST)
+        val mid = JPanel(BorderLayout()).apply {
+            isOpaque = false
+            border = JBUI.Borders.emptyTop(4)
+        }
+        mid.add(progressBar, BorderLayout.CENTER)
+        val bottom = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+            isOpaque = false
+            border = JBUI.Borders.emptyTop(4)
+            add(sprintRangeLabel)
+        }
+        card.add(top, BorderLayout.NORTH)
+        card.add(mid, BorderLayout.CENTER)
+        card.add(bottom, BorderLayout.SOUTH)
+        return card
+    }
+
     private fun buildSignedInHeader(showSettings: Boolean, showRefresh: Boolean): JPanel {
+        // Signature:
+        //   [👤 Alice]                          [Open retro board]  [Sign out]
+        // Uses BorderLayout so the left and right clusters are anchored and
+        // the vertical alignment is enforced by inner FlowLayouts with a
+        // fixed vertical gap of 0 — the old version used mixed alignments
+        // which caused the "out of order" look.
         val header = JPanel(BorderLayout()).apply {
             border = JBUI.Borders.compound(
                 JBUI.Borders.customLine(JBColor.border(), 0, 0, 1, 0),
-                JBUI.Borders.empty(6, 10),
+                JBUI.Borders.empty(8, 12),
             )
+            alignmentX = Component.LEFT_ALIGNMENT
+            maximumSize = Dimension(Int.MAX_VALUE, 48)
         }
-        val left = JPanel(FlowLayout(FlowLayout.LEFT, 6, 0))
+        val left = JPanel(FlowLayout(FlowLayout.LEFT, 6, 0)).apply { isOpaque = false }
         left.add(JBLabel(AllIcons.General.User))
         left.add(userBadge)
         header.add(left, BorderLayout.WEST)
 
-        val right = JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0))
+        val right = JPanel(FlowLayout(FlowLayout.RIGHT, 8, 0)).apply { isOpaque = false }
+        // Primary-style "Open retro board" button — stands out as the main
+        // CTA of the tool window. Uses putClientProperty to opt into the
+        // IntelliJ "default" action button visuals.
         if (showRefresh) {
-            // "+ New flag" — opens the creation dialog without an editor, so
-            // Scope is forced to "Note only". Lets users log observations that
-            // aren't tied to a specific line of code (meetings, general
-            // process notes, discussion topics).
-            val newFlag = JButton("+ New flag", AllIcons.General.Add).apply {
-                toolTipText = "Create a flag that isn't tied to a specific line of code"
-                margin = Insets(2, 8, 2, 8)
-                addActionListener {
-                    FlagCreationDialog(project, editor = null, caret = null).show()
-                }
+            val openRetro = JButton("Open retro board", AllIcons.Actions.OpenNewTab).apply {
+                toolTipText = "Open this sprint's retrospective on the web dashboard"
+                putClientProperty("JButton.buttonType", "default")
+                margin = Insets(4, 12, 4, 12)
+                addActionListener { openRetroInBrowser() }
             }
-            right.add(newFlag)
-            val refresh = JButton(AllIcons.Actions.Refresh).apply {
-                toolTipText = "Refresh sprint + flags"
-                preferredSize = Dimension(26, 26)
-                margin = Insets(0, 0, 0, 0)
-                isBorderPainted = false
-                isContentAreaFilled = false
-                isFocusPainted = false
-                addActionListener {
-                    sprintState.refreshAsync()
-                    rebuildTree()
-                }
-            }
-            right.add(refresh)
-        }
-        if (showSettings) {
-            val settingsBtn = JButton(AllIcons.General.Settings).apply {
-                toolTipText = "RetroScope settings"
-                preferredSize = Dimension(26, 26)
-                margin = Insets(0, 0, 0, 0)
-                isBorderPainted = false
-                isContentAreaFilled = false
-                isFocusPainted = false
-                addActionListener {
-                    com.intellij.openapi.options.ShowSettingsUtil.getInstance()
-                        .showSettingsDialog(project, "RetroScope")
-                }
-            }
-            right.add(settingsBtn)
+            right.add(openRetro)
         }
         val signOut = JButton("Sign out").apply {
             isBorderPainted = false
             isContentAreaFilled = false
             isFocusPainted = false
             font = JBFont.small()
+            foreground = JBColor.GRAY
+            toolTipText = "Sign out of RetroScope"
             addActionListener {
                 auth.signOut()
                 ws.disconnect()
@@ -619,57 +628,211 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         return p
     }
 
-    /* ---------- tree rebuild ---------- */
+    /* ---------- flag list rebuild ---------- */
 
-    private fun rebuildTree() {
-        rootNode.removeAllChildren()
+    /**
+     * Flat list of flag cards, most recent first. Each card inlines a code
+     * snippet from the flagged file so the user can see WHAT was flagged
+     * without leaving the tool window. Click to jump to the editor.
+     */
+    private fun rebuildFlagList() {
         val all = flagStore.snapshot()
-        val q = textQuery.lowercase()
-        val filtered = all.filter { f ->
-            f.category in enabledCategories &&
-                (q.isEmpty() || matchesQuery(f, q))
-        }
+        val filtered = all.filter { it.category in enabledCategories }
+            .sortedByDescending { it.created_at }
 
-        val byFile = filtered.groupBy { it.file_path ?: "(no file)" }
-        byFile.toSortedMap().forEach { (file, flags) ->
-            val fileNode = DefaultMutableTreeNode(FileNode(file, flags.size))
-            flags.sortedBy { it.line_start ?: 0 }.forEach { f ->
-                fileNode.add(DefaultMutableTreeNode(FlagNode(f)))
-            }
-            rootNode.add(fileNode)
-        }
-
-        treeModel.reload()
-        for (i in 0 until tree.rowCount) tree.expandRow(i)
-
+        flagListPanel.removeAll()
         centerCard.removeAll()
         if (filtered.isEmpty()) {
             centerCard.add(emptyState, BorderLayout.CENTER)
         } else {
-            centerCard.add(treeScroll, BorderLayout.CENTER)
+            filtered.forEach { flag ->
+                flagListPanel.add(buildFlagCard(flag))
+                flagListPanel.add(Box.createVerticalStrut(8))
+            }
+            // Vertical glue keeps cards top-aligned when the list is short.
+            flagListPanel.add(Box.createVerticalGlue())
+            centerCard.add(flagListScroll, BorderLayout.CENTER)
         }
         centerCard.revalidate()
         centerCard.repaint()
     }
 
-    private fun matchesQuery(f: Flag, q: String): Boolean {
-        return f.label.lowercase().contains(q) ||
-            (f.note?.lowercase()?.contains(q) == true) ||
-            (f.file_path?.lowercase()?.contains(q) == true) ||
-            (f.psi_path?.lowercase()?.contains(q) == true)
+    /**
+     * Render a single flag as a clickable card.
+     *
+     * Layout:
+     *   header: [●] Friction · <relative time>
+     *   note text (if any, italic)
+     *   code snippet (if file_path & line range, monospace, read-only)
+     *   meta row: file.kt:12–18 · function Foo.bar()
+     *
+     * Click anywhere on the card → navigate to file:line in the editor.
+     */
+    private fun buildFlagCard(flag: Flag): JPanel {
+        val accent = RetroIcons.colorFor(flag.category)
+        val card = JPanel().apply {
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            alignmentX = Component.LEFT_ALIGNMENT
+            border = BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 3, 0, 0, accent),
+                JBUI.Borders.empty(8, 12),
+            )
+            background = JBColor(0xF5F7FA, 0x2B2D30)
+            isOpaque = true
+            maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+            cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
+        }
+
+        // Header: category label + timestamp
+        val header = JPanel(BorderLayout()).apply {
+            isOpaque = false
+            alignmentX = Component.LEFT_ALIGNMENT
+        }
+        val catLabel = JBLabel(RetroIcons.shortLabel(flag.category), RetroIcons.forCategory(flag.category), SwingConstants.LEFT).apply {
+            font = JBFont.regular().asBold()
+        }
+        header.add(catLabel, BorderLayout.WEST)
+        header.add(JBLabel(relativeTime(flag.created_at)).apply {
+            font = JBFont.small()
+            foreground = JBColor.GRAY
+        }, BorderLayout.EAST)
+        card.add(header)
+
+        // Note text (the why)
+        flag.note?.takeIf { it.isNotBlank() }?.let { note ->
+            card.add(Box.createVerticalStrut(6))
+            card.add(JBLabel("<html><div>${escapeHtml(note)}</div></html>").apply {
+                alignmentX = Component.LEFT_ALIGNMENT
+                font = JBFont.regular()
+            })
+        }
+
+        // Code snippet
+        val snippet = readSnippet(flag)
+        if (snippet != null) {
+            card.add(Box.createVerticalStrut(8))
+            card.add(buildSnippetArea(snippet))
+        }
+
+        // Meta row: file path + psi/scope
+        val metaText = buildMetaText(flag)
+        if (metaText != null) {
+            card.add(Box.createVerticalStrut(6))
+            card.add(JBLabel(metaText).apply {
+                alignmentX = Component.LEFT_ALIGNMENT
+                foreground = JBColor.GRAY
+                font = JBFont.small()
+            })
+        }
+
+        // Click-to-navigate
+        val click = object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) { navigateToFlag(flag) }
+        }
+        card.addMouseListener(click)
+        // Also attach to children so clicking anywhere works.
+        attachClick(card, click)
+
+        return card
     }
 
-    private fun navigateToSelected() {
-        val node = tree.selectionPath?.lastPathComponent as? DefaultMutableTreeNode ?: return
-        val obj = node.userObject
-        val flag = (obj as? FlagNode)?.flag ?: return
-        val path = flag.file_path ?: return
+    private fun attachClick(c: Component, listener: MouseAdapter) {
+        c.addMouseListener(listener)
+        if (c is java.awt.Container) {
+            for (child in c.components) attachClick(child, listener)
+        }
+    }
+
+    /** Read [line_start..line_end] from the flagged file, or null if unavailable. */
+    private fun readSnippet(flag: Flag): String? {
+        val path = flag.file_path
+        if (path.isNullOrBlank()) return null
+        val lineStart = flag.line_start ?: return null
+        val lineEnd = flag.line_end ?: lineStart
+        val basePath = project.basePath ?: return null
+        val full = if (path.startsWith("/")) path else "$basePath/$path"
+        val vf = LocalFileSystem.getInstance().refreshAndFindFileByPath(full) ?: return null
+        val doc = FileDocumentManager.getInstance().getDocument(vf) ?: return null
+        val startIdx = (lineStart - 1).coerceAtLeast(0)
+        val endIdx = (lineEnd - 1).coerceIn(startIdx, (doc.lineCount - 1).coerceAtLeast(0))
+        if (endIdx < startIdx || doc.lineCount == 0) return null
+        val startOffset = doc.getLineStartOffset(startIdx)
+        val endOffset = doc.getLineEndOffset(endIdx)
+        val raw = doc.text.substring(startOffset, endOffset)
+        // Cap snippet to prevent monster cards for huge functions / files.
+        val maxChars = 600
+        return if (raw.length > maxChars) raw.substring(0, maxChars) + "\n…" else raw
+    }
+
+    private fun buildSnippetArea(snippet: String): JComponent {
+        val area = JTextArea(snippet).apply {
+            isEditable = false
+            font = java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 12)
+            background = JBColor(0xECEFF4, 0x1E1F22)
+            foreground = JBColor.foreground()
+            border = JBUI.Borders.empty(6, 8)
+            lineWrap = false
+            tabSize = 2
+        }
+        // Keep it bounded; horizontal scrolling is the correct behavior here
+        // (we're showing code, not paragraphs) — long lines scroll.
+        val scroll = JBScrollPane(
+            area,
+            JBScrollPane.VERTICAL_SCROLLBAR_NEVER,
+            JBScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED,
+        ).apply {
+            alignmentX = Component.LEFT_ALIGNMENT
+            border = JBUI.Borders.customLine(JBColor.border(), 1)
+            val lineCount = snippet.count { it == '\n' } + 1
+            val h = (lineCount.coerceIn(1, 12) * 16) + 14
+            preferredSize = Dimension(Int.MAX_VALUE, h)
+            maximumSize = Dimension(Int.MAX_VALUE, h)
+        }
+        return scroll
+    }
+
+    private fun buildMetaText(flag: Flag): String? {
+        val parts = mutableListOf<String>()
+        val path = flag.file_path
+        if (!path.isNullOrBlank()) {
+            val shortPath = path.split("/").takeLast(2).joinToString("/")
+            val lineSuffix = when {
+                flag.line_start != null && flag.line_end != null && flag.line_end != flag.line_start ->
+                    ":${flag.line_start}–${flag.line_end}"
+                flag.line_start != null -> ":${flag.line_start}"
+                else -> ""
+            }
+            parts += "$shortPath$lineSuffix"
+        }
+        val psi = flag.psi_path
+        if (!psi.isNullOrBlank()) parts += psi
+        if (parts.isEmpty()) return null
+        return parts.joinToString("  ·  ")
+    }
+
+    private fun navigateToFlag(flag: Flag) {
+        val path = flag.file_path?.takeIf { it.isNotBlank() } ?: return
         val basePath = project.basePath ?: return
         val full = if (path.startsWith("/")) path else "$basePath/$path"
         val vf = LocalFileSystem.getInstance().refreshAndFindFileByPath(full) ?: return
         val line = (flag.line_start ?: 1) - 1
         OpenFileDescriptor(project, vf, line.coerceAtLeast(0), 0).navigate(true)
     }
+
+    private fun relativeTime(iso: String): String {
+        val then = runCatching { java.time.OffsetDateTime.parse(iso) }.getOrNull() ?: return ""
+        val now = java.time.OffsetDateTime.now()
+        val secs = java.time.Duration.between(then, now).seconds
+        return when {
+            secs < 60 -> "just now"
+            secs < 3600 -> "${secs / 60}m ago"
+            secs < 86_400 -> "${secs / 3600}h ago"
+            else -> "${secs / 86_400}d ago"
+        }
+    }
+
+    private fun escapeHtml(s: String): String =
+        s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     private fun triggerSignInAction() {
         val action = ActionManager.getInstance().getAction("RetroScope.SignIn") ?: return
@@ -680,10 +843,73 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         action.actionPerformed(event)
     }
 
+    /**
+     * Open the current sprint's retrospective board in the browser.
+     * If there's no active sprint, open the dashboard — the sprint will be
+     * auto-created on first load (see `/sprints/current` route).
+     */
+    private fun openRetroInBrowser() {
+        val webBase = settings.backendUrl.replace(":3001", ":5173")
+        val sprintId = sprintState.sprint?.id
+        val url = if (sprintId != null) "$webBase/app/retro/$sprintId" else "$webBase/app"
+        com.intellij.ide.BrowserUtil.browse(url)
+    }
+
     private fun refreshCategoryChipLabels() {
+        refreshCategoryChipCounts()
+    }
+
+    /** Update each filter chip's label to include its current flag count. */
+    private fun refreshCategoryChipCounts() {
+        val counts = flagStore.snapshot().groupingBy { it.category }.eachCount()
         for ((cat, btn) in categoryToggles) {
-            btn.text = RetroIcons.shortLabel(cat)
+            val n = counts[cat] ?: 0
+            btn.text = "${RetroIcons.shortLabel(cat)}  $n"
             btn.toolTipText = RetroIcons.displayName(cat)
+        }
+    }
+
+    /**
+     * Refresh the sprint card (name / dates / progress / days left).
+     *
+     * Progress = elapsed / total by *time* (not by work completed) — which is
+     * the honest reading of "how far into the sprint we are", and the only
+     * signal we actually have from the sprint row (starts_at + ends_at).
+     */
+    private fun refreshSprintCard() {
+        val sprint = sprintState.sprint
+        if (sprint == null) {
+            sprintNameLabel.text = "No active sprint"
+            sprintRangeLabel.text = ""
+            sprintDaysLeftLabel.text = ""
+            progressBar.value = 0
+            return
+        }
+        sprintNameLabel.text = sprint.name
+        val starts = runCatching { java.time.OffsetDateTime.parse(sprint.starts_at) }.getOrNull()
+        val ends = runCatching { java.time.OffsetDateTime.parse(sprint.ends_at) }.getOrNull()
+        if (starts == null || ends == null) {
+            sprintRangeLabel.text = "${sprint.starts_at} – ${sprint.ends_at}"
+            sprintDaysLeftLabel.text = ""
+            progressBar.value = 0
+            return
+        }
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("MMM d")
+        sprintRangeLabel.text = "${starts.format(fmt)} – ${ends.format(fmt)}"
+
+        val now = java.time.OffsetDateTime.now()
+        val total = java.time.Duration.between(starts, ends).toMinutes().coerceAtLeast(1)
+        val elapsed = java.time.Duration.between(starts, now).toMinutes().coerceIn(0, total)
+        val pct = ((elapsed.toDouble() / total) * 100).toInt().coerceIn(0, 100)
+        progressBar.value = pct
+
+        val daysLeft = java.time.Duration.between(now, ends).toDays()
+        sprintDaysLeftLabel.text = when {
+            now.isBefore(starts) -> "starts soon"
+            now.isAfter(ends) -> "ended"
+            daysLeft <= 0 -> "last day"
+            daysLeft == 1L -> "1 day left"
+            else -> "$daysLeft days left"
         }
     }
 
@@ -691,42 +917,6 @@ class RetroToolWindowPanel(private val project: Project) : JPanel(BorderLayout()
         auth.removeListener(authListener)
         flagStore.removeListener(flagListener)
         vocab.removeListener(vocabListener)
-    }
-
-    /* ---------- data carriers ---------- */
-
-    private data class FileNode(val path: String, val count: Int) {
-        override fun toString(): String = "$path  ($count)"
-    }
-
-    private data class FlagNode(val flag: Flag) {
-        override fun toString(): String {
-            val line = flag.line_start?.let { ":$it" } ?: ""
-            val note = flag.note?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: ""
-            return "${flag.label}$line$note"
-        }
-    }
-
-    /* ---------- renderer ---------- */
-
-    private class RetroTreeRenderer : DefaultTreeCellRenderer() {
-        override fun getTreeCellRendererComponent(
-            tree: JTree?,
-            value: Any?,
-            sel: Boolean,
-            expanded: Boolean,
-            leaf: Boolean,
-            row: Int,
-            hasFocus: Boolean,
-        ): Component {
-            super.getTreeCellRendererComponent(tree, value, sel, expanded, leaf, row, hasFocus)
-            val obj = (value as? DefaultMutableTreeNode)?.userObject
-            when (obj) {
-                is FlagNode -> icon = RetroIcons.forCategory(obj.flag.category)
-                is FileNode -> icon = AllIcons.FileTypes.Any_type
-            }
-            return this
-        }
     }
 
     companion object {

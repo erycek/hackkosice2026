@@ -98,6 +98,25 @@ object PsiAnchorFactory {
         )
     }
 
+    /** Scope = the caret's current text selection. Requires a non-empty selection. */
+    fun forSelection(editor: Editor, caret: Caret, project: Project): PsiAnchor? {
+        if (!caret.hasSelection()) return null
+        val psiFile = PsiDocumentManager.getInstance(project).getPsiFile(editor.document)
+            ?: return null
+        val vf = psiFile.virtualFile ?: return null
+        val filePath = vcsRelativePath(project, vf) ?: vf.path
+        val doc = editor.document
+        val start = doc.getLineNumber(caret.selectionStart) + 1
+        val end = doc.getLineNumber(caret.selectionEnd) + 1
+        return PsiAnchor(
+            filePath = filePath,
+            psiPath = null,
+            lineStart = start,
+            lineEnd = end,
+            gitBlobSha = safeBlobSha(project, vf),
+        )
+    }
+
     /** Scope = no code at all. file_path is empty — sentinel for "note only". */
     fun noCode(): PsiAnchor = PsiAnchor(
         filePath = "",

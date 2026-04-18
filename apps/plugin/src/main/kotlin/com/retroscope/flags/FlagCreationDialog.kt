@@ -69,7 +69,7 @@ class FlagCreationDialog(
     initialCategory: FlagCategory = FlagCategory.ATTENTION,
 ) : DialogWrapper(project, true) {
 
-    enum class Scope { LINE, FUNCTION, CLASS_, FILE, NOTE_ONLY }
+    enum class Scope { SELECTION, LINE, FUNCTION, CLASS_, FILE, NOTE_ONLY }
 
     private var selectedCategory: FlagCategory = initialCategory
     private var selectedScope: Scope = pickDefaultScope()
@@ -156,7 +156,7 @@ class FlagCreationDialog(
         FlagCategory.values().forEachIndexed { i, cat ->
             val chip = CategoryChip(cat, selected = cat == selectedCategory) {
                 selectedCategory = cat
-                chipPanels.values.forEach { it.setSelected(it.category == cat) }
+                chipPanels.values.forEach { it.updateSelection(it.category == cat) }
             }
             chipPanels[cat] = chip
             // Tooltip hints at the 1-4 shortcut.
@@ -174,6 +174,7 @@ class FlagCreationDialog(
         }
 
         val options = if (editor != null) listOfNotNull(
+            describeScope(Scope.SELECTION),   // only present when a selection exists
             describeScope(Scope.FUNCTION),
             describeScope(Scope.CLASS_),
             describeScope(Scope.LINE),
@@ -249,7 +250,7 @@ class FlagCreationDialog(
                 override fun actionPerformed(e: java.awt.event.ActionEvent) {
                     if (noteArea.isFocusOwner) return
                     selectedCategory = cat
-                    chipPanels.values.forEach { it.setSelected(it.category == cat) }
+                    chipPanels.values.forEach { it.updateSelection(it.category == cat) }
                 }
             })
         }
@@ -270,6 +271,15 @@ class FlagCreationDialog(
         val c = caret ?: return null
         val file = psiFile() ?: return null
         return when (scope) {
+            Scope.SELECTION -> {
+                // Only show this option when there's an actual selection.
+                val anchor = PsiAnchorFactory.forSelection(ed, c, project) ?: return null
+                val range = if (anchor.lineStart == anchor.lineEnd)
+                    "line ${anchor.lineStart}"
+                else
+                    "lines ${anchor.lineStart}–${anchor.lineEnd}"
+                ScopeDescriptor(scope, "Selected code", "$range · ${file.name}")
+            }
             Scope.FUNCTION -> {
                 val anchor = PsiAnchorFactory.forEnclosingMethod(ed, c, project) ?: return null
                 val name = anchor.psiPath?.substringAfterLast('.') ?: "(function)"
@@ -297,6 +307,8 @@ class FlagCreationDialog(
     /** Pick the most specific sensible scope as default. */
     private fun pickDefaultScope(): Scope {
         if (editor == null) return Scope.NOTE_ONLY
+        // An explicit selection is the strongest signal of intent.
+        if (describeScope(Scope.SELECTION) != null) return Scope.SELECTION
         if (describeScope(Scope.FUNCTION) != null) return Scope.FUNCTION
         if (describeScope(Scope.CLASS_) != null) return Scope.CLASS_
         return Scope.LINE
@@ -306,6 +318,7 @@ class FlagCreationDialog(
 
     private fun anchorFor(scope: Scope): PsiAnchor? = when (scope) {
         Scope.NOTE_ONLY -> PsiAnchorFactory.noCode()
+        Scope.SELECTION -> editor?.let { PsiAnchorFactory.forSelection(it, caret!!, project) }
         Scope.LINE -> editor?.let { PsiAnchorFactory.forLine(it, caret!!, project) }
         Scope.FUNCTION -> editor?.let { PsiAnchorFactory.forEnclosingMethod(it, caret!!, project) }
         Scope.CLASS_ -> editor?.let { PsiAnchorFactory.forEnclosingClass(it, caret!!, project) }
@@ -351,7 +364,7 @@ class FlagCreationDialog(
             }
         }
 
-        fun setSelected(s: Boolean) {
+        fun updateSelection(s: Boolean) {
             isSelected = s
             applyStyle()
         }
