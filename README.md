@@ -17,6 +17,59 @@ items become first-class entities the system tracks across sprints.
 
 Full design: **[CLAUDE.md](CLAUDE.md)**.
 
+---
+
+## Why RetroScope exists
+
+Every agile team runs retrospectives. Almost every team runs them badly. Action items are vague, nobody remembers what hurt two weeks later, and there's no way to tell whether last sprint's decisions improved anything. Retro tools live in Miro, FigJam, or Jira — completely disconnected from the code the retro is supposed to be about.
+
+**RetroScope fills a genuine gap.** YouTrack (JetBrains' own product) has sprint management but zero retrospective support. No plugin in the JetBrains Marketplace covers this. JetBrains' own engineering team blogs about running retros manually with sticky notes.
+
+---
+
+## How it helps developers
+
+**Flag in 2 seconds, never leave the editor.** Alt+Enter on any line, pick a category, done. No switching to Miro, no opening a browser, no trying to remember what bothered you two weeks later. You flag it when it happens.
+
+**Your flags have code context.** When you flag "this payment handler is a mess", the flag points at the actual method via PSI — not a vague sticky note. During the retro, everyone sees what you're talking about, not just that you're frustrated.
+
+**Previous retro commitments are in your tool window.** You don't need to dig through Confluence to find what the team agreed to fix. Open the Retro panel in IntelliJ — action items from last sprint are right there while you code. Close them with a note when done.
+
+**Gutter icons and inlay hints show team pain.** You're about to edit a method and see "3 teammates flagged friction here" as an inlay hint. That's not a code smell detector — it's human signal from your team.
+
+**Build fails? Commit something tricky?** The plugin nudges: "Flag this moment?" One click. That frustration gets captured for the retro instead of forgotten by Friday.
+
+---
+
+## How it helps PMs and facilitators
+
+**You see what actually happened, not what people remember.** Flags are captured throughout the sprint in real-time. By the time you open the retro board, the data is already there — no more "so... what went well?" silence.
+
+**Guided retro session, not a blank board.** Two steps: evaluate the flag board (wins, friction, improvements, learnings — already populated), then manage action items. No more facilitating a Miro board with 40 empty sticky note zones.
+
+**Action items are trackable across sprints.** You created "Improve code review turnaround" last retro. This sprint, the dashboard shows whether it was closed, who resolved it, and what note they left. You can finally answer: did our retros actually change anything?
+
+**Hotspot visibility without asking.** The dashboard shows which files have the most friction flags. You don't need to ask "where are we struggling?" — the heatmap tells you. That's sprint planning intel for free.
+
+**Vocabulary your team actually uses.** Some teams say "Blocker", others say "Frustrated", others want emoji. You pick the vocabulary; the system maps everything to four universal categories. The retro speaks your team's language.
+
+**No new tool to onboard.** Devs flag from IntelliJ — they're already there. You facilitate from the web dashboard. Nobody installs a new app or learns a new workflow. Adoption is near-zero-friction because RetroScope meets each role where they already work.
+
+---
+
+## The demo story (3 minutes)
+
+1. Developer flags friction on a method in IntelliJ (Alt+Enter, 2 seconds)
+2. Flag appears on the web dashboard instantly (WebSocket, ~100ms)
+3. Team opens the retro session — board shows all flags organized by category
+4. Action items created, linked to flags, with resolution tracking
+5. Next sprint — developer sees those commitments in their IDE tool window
+6. Dashboard shows "Action items from last retro" — close them as you go
+
+One unbroken narrative: **capture, discuss, commit, follow through.**
+
+---
+
 ## Monorepo layout
 
 ```

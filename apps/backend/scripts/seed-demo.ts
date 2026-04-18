@@ -3,13 +3,12 @@
  *
  * DESTRUCTIVE: Wipes ALL existing data and re-seeds from scratch.
  *
- * Creates a realistic team ("RetroScope Core") with 5 sprints
- * (4 closed + 1 active), ~45 flags across realistic project files,
- * and ~20 action items showing carry-over and resolution patterns.
+ * Uses feeling-based vocabulary. Notes are written the way a real developer
+ * would type them — short, honest, sometimes frustrated, sometimes excited.
  *
  * Run: pnpm --filter backend seed:demo
  */
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { closeDb, getDb } from "../src/db/index.js";
 import {
   actionItems,
@@ -30,7 +29,7 @@ type Category = "attention" | "learning" | "positive" | "discussion";
 type ActionState = "open" | "in_progress" | "completed" | "abandoned";
 
 // ---------------------------------------------------------------------------
-// Realistic file paths for a Kotlin + React project
+// Realistic file paths — an e-commerce platform in Kotlin + React
 // ---------------------------------------------------------------------------
 const F = {
   checkoutSvc: "src/main/kotlin/com/shop/billing/CheckoutService.kt",
@@ -56,51 +55,43 @@ const F = {
 };
 
 // ---------------------------------------------------------------------------
+// Team members
+// ---------------------------------------------------------------------------
+const TEAM_MEMBERS = [
+  { email: "demo@retroscope.dev", name: "Demo User", role: "admin" as const },
+  { email: "maria.chen@retroscope.dev", name: "Maria Chen", role: "dev" as const },
+  { email: "james.park@retroscope.dev", name: "James Park", role: "dev" as const },
+  { email: "sofia.mueller@retroscope.dev", name: "Sofia Mueller", role: "facilitator" as const },
+  { email: "alex.novak@retroscope.dev", name: "Alex Novak", role: "dev" as const },
+  { email: "eriknovysedlak123@gmail.com", name: "Demo User", role: "admin" as const },
+];
+
+// ---------------------------------------------------------------------------
 // Sprint definitions: 4 closed + 1 active, each 2 weeks
 // ---------------------------------------------------------------------------
 function buildSprintDates() {
   const now = Date.now();
   return [
-    // Sprint 1: 8 weeks ago
-    {
-      name: "Sprint 23 — Billing V2",
-      start: now - 56 * DAY,
-      end: now - 42 * DAY,
-      state: "closed" as const,
-    },
-    // Sprint 2: 6 weeks ago
-    {
-      name: "Sprint 24 — Auth Hardening",
-      start: now - 42 * DAY,
-      end: now - 28 * DAY,
-      state: "closed" as const,
-    },
-    // Sprint 3: 4 weeks ago
-    {
-      name: "Sprint 25 — Search & Performance",
-      start: now - 28 * DAY,
-      end: now - 14 * DAY,
-      state: "closed" as const,
-    },
-    // Sprint 4: 2 weeks ago
-    {
-      name: "Sprint 26 — Notifications & Polish",
-      start: now - 14 * DAY,
-      end: now,
-      state: "closed" as const,
-    },
-    // Sprint 5: active now
-    {
-      name: "Sprint 27 — Release Prep",
-      start: now - 3 * DAY,
-      end: now + 11 * DAY,
-      state: "active" as const,
-    },
+    { name: "Sprint 23 — Billing V2", start: now - 56 * DAY, end: now - 42 * DAY, state: "closed" as const },
+    { name: "Sprint 24 — Auth & Security", start: now - 42 * DAY, end: now - 28 * DAY, state: "closed" as const },
+    { name: "Sprint 25 — Performance", start: now - 28 * DAY, end: now - 14 * DAY, state: "closed" as const },
+    { name: "Sprint 26 — Notifications", start: now - 14 * DAY, end: now, state: "closed" as const },
+    { name: "Sprint 27 — Release Prep", start: now - 3 * DAY, end: now + 11 * DAY, state: "active" as const },
   ];
 }
 
 // ---------------------------------------------------------------------------
-// Flag seeds — distributed across 5 sprints
+// Feeling-based vocabulary config
+// ---------------------------------------------------------------------------
+const VOCAB_CONFIG = {
+  frustrated: { label: "Frustrated", category: "attention" },
+  curious: { label: "Curious", category: "learning" },
+  proud: { label: "Proud", category: "positive" },
+  confused: { label: "Confused", category: "discussion" },
+} as const;
+
+// ---------------------------------------------------------------------------
+// Flag seeds — feeling-based labels, notes written like real people
 // ---------------------------------------------------------------------------
 interface FlagSeed {
   sprint: number;
@@ -110,126 +101,115 @@ interface FlagSeed {
   file: string;
   lineStart?: number;
   lineEnd?: number;
-  /** Fraction of sprint elapsed when created (0–1) */
   timing?: number;
 }
 
 const FLAG_SEEDS: FlagSeed[] = [
   // ── Sprint 1: Billing V2 ─────────────────────────────────────────────
-  { sprint: 0, category: "attention", label: "Friction", note: "CheckoutService has a 200-line method that handles 5 payment types in a single when-block", file: F.checkoutSvc, lineStart: 88, lineEnd: 290, timing: 0.1 },
-  { sprint: 0, category: "attention", label: "Friction", note: "PaymentGateway timeout is hardcoded to 30s — too long for Stripe, too short for wire transfers", file: F.paymentGw, lineStart: 42, lineEnd: 45, timing: 0.2 },
-  { sprint: 0, category: "attention", label: "Friction", note: "Flaky test: CheckoutServiceTest.shouldHandleConcurrentOrders fails ~20% of CI runs", file: F.checkoutTest, lineStart: 112, timing: 0.3 },
-  { sprint: 0, category: "attention", label: "Friction", note: "Cart total calculation drifts by 1 cent on rounding — found by QA", file: F.cartWidget, lineStart: 67, lineEnd: 85, timing: 0.5 },
-  { sprint: 0, category: "positive", label: "Win", note: "Pairing session with Maria on PaymentGateway was super productive — shipped in one afternoon", file: F.paymentGw, lineStart: 1, timing: 0.4 },
-  { sprint: 0, category: "positive", label: "Win", note: "New checkout form design got positive feedback from beta users", file: F.checkoutForm, timing: 0.6 },
-  { sprint: 0, category: "learning", label: "Learned", note: "Stripe's idempotency keys prevent double-charges — we should use them everywhere", file: F.paymentGw, lineStart: 100, timing: 0.5 },
-  { sprint: 0, category: "learning", label: "Learned", note: "Kotlin sealed interfaces are much cleaner than sealed classes for our payment type hierarchy", file: F.checkoutSvc, lineStart: 15, lineEnd: 40, timing: 0.7 },
-  { sprint: 0, category: "discussion", label: "Discuss", note: "Should we split CheckoutService into CheckoutOrchestrator + PaymentProcessor?", file: F.checkoutSvc, timing: 0.3 },
-  { sprint: 0, category: "discussion", label: "Discuss", note: "Cart state lives in React only — should we persist it server-side for recovery?", file: F.cartWidget, timing: 0.8 },
+  { sprint: 0, category: "attention", label: "Frustrated", note: "I've been staring at this 200-line when-block for two days. Every time I touch it something else breaks. We need to break this up.", file: F.checkoutSvc, lineStart: 88, lineEnd: 290, timing: 0.1 },
+  { sprint: 0, category: "attention", label: "Frustrated", note: "The Stripe timeout is 30 seconds?? Customers are literally watching a spinner for half a minute on slow cards. This can't ship like this.", file: F.paymentGw, lineStart: 42, lineEnd: 45, timing: 0.2 },
+  { sprint: 0, category: "attention", label: "Frustrated", note: "This test has failed 3 times today. I'm mass-retrying CI just to get my PR merged. Wasting everyone's time.", file: F.checkoutTest, lineStart: 112, timing: 0.3 },
+  { sprint: 0, category: "attention", label: "Frustrated", note: "QA found a 1-cent rounding error in the cart. Embarrassing. We're doing floating point math on money amounts.", file: F.cartWidget, lineStart: 67, lineEnd: 85, timing: 0.5 },
+  { sprint: 0, category: "positive", label: "Proud", note: "Maria and I paired on the payment gateway refactor and knocked it out in one afternoon. Best pairing session I've had in months.", file: F.paymentGw, lineStart: 1, timing: 0.4 },
+  { sprint: 0, category: "positive", label: "Proud", note: "Got amazing feedback from beta users on the new checkout flow! They said it feels way more trustworthy now.", file: F.checkoutForm, timing: 0.6 },
+  { sprint: 0, category: "learning", label: "Curious", note: "Just discovered Stripe idempotency keys. We could have avoided the double-charge incident last month if we'd known about these earlier.", file: F.paymentGw, lineStart: 100, timing: 0.5 },
+  { sprint: 0, category: "learning", label: "Curious", note: "Sealed interfaces in Kotlin are way cleaner than sealed classes for our use case. Wish I'd known this when we started the billing module.", file: F.checkoutSvc, lineStart: 15, lineEnd: 40, timing: 0.7 },
+  { sprint: 0, category: "discussion", label: "Confused", note: "Is CheckoutService doing too much? It handles validation, payment, receipt emails, and inventory updates. Should we split it?", file: F.checkoutSvc, timing: 0.3 },
+  { sprint: 0, category: "discussion", label: "Confused", note: "If the user closes the tab mid-checkout, their cart is gone. Should we persist cart state server-side? What's the privacy implication?", file: F.cartWidget, timing: 0.8 },
 
-  // ── Sprint 2: Auth Hardening ──────────────────────────────────────────
-  { sprint: 1, category: "attention", label: "Friction", note: "JWT refresh race condition: two tabs can invalidate each other's tokens", file: F.authService, lineStart: 78, lineEnd: 120, timing: 0.15 },
-  { sprint: 1, category: "attention", label: "Friction", note: "AuthMiddleware logs full request body on 401 — leaks PII in production logs", file: F.authMiddleware, lineStart: 45, lineEnd: 52, timing: 0.2 },
-  { sprint: 1, category: "attention", label: "Friction", note: "Flaky CheckoutServiceTest still failing — retry didn't fix root cause", file: F.checkoutTest, lineStart: 112, timing: 0.4 },
-  { sprint: 1, category: "attention", label: "Friction", note: "UserRepository N+1 query on team member list — each user triggers a separate SELECT", file: F.userRepo, lineStart: 88, lineEnd: 95, timing: 0.6 },
-  { sprint: 1, category: "positive", label: "Win", note: "OAuth2 device flow for CLI tool works perfectly — demo'd to stakeholders", file: F.authService, lineStart: 200, timing: 0.3 },
-  { sprint: 1, category: "positive", label: "Win", note: "Security audit passed with zero critical findings", file: F.authMiddleware, timing: 0.7 },
-  { sprint: 1, category: "learning", label: "Learned", note: "Redis-backed session store is 50x faster than Postgres for token validation", file: F.cacheLayer, lineStart: 30, timing: 0.5 },
-  { sprint: 1, category: "learning", label: "Learned", note: "SameSite cookie attribute eliminates our CSRF concerns entirely", file: F.authMiddleware, lineStart: 10, timing: 0.6 },
-  { sprint: 1, category: "discussion", label: "Discuss", note: "Should we adopt PASETO over JWT? Simpler model, fewer footguns", file: F.authService, timing: 0.8 },
+  // ── Sprint 2: Auth & Security ─────────────────────────────────────────
+  { sprint: 1, category: "attention", label: "Frustrated", note: "Two browser tabs open and they keep invalidating each other's JWT. Users are getting logged out randomly. Really bad UX.", file: F.authService, lineStart: 78, lineEnd: 120, timing: 0.15 },
+  { sprint: 1, category: "attention", label: "Frustrated", note: "Found out we're logging the full request body on 401 errors. That includes passwords and tokens. This has been in prod for weeks.", file: F.authMiddleware, lineStart: 45, lineEnd: 52, timing: 0.2 },
+  { sprint: 1, category: "attention", label: "Frustrated", note: "The checkout flaky test is STILL failing. The retry logic we added last sprint was just a band-aid. I'm losing faith in our test suite.", file: F.checkoutTest, lineStart: 112, timing: 0.4 },
+  { sprint: 1, category: "attention", label: "Frustrated", note: "Loading the team members page does one database query PER user. With 50 people that's 50 queries. Page takes 4 seconds.", file: F.userRepo, lineStart: 88, lineEnd: 95, timing: 0.6 },
+  { sprint: 1, category: "positive", label: "Proud", note: "The device flow for our CLI tool works beautifully. Showed it to the product team and they were genuinely impressed.", file: F.authService, lineStart: 200, timing: 0.3 },
+  { sprint: 1, category: "positive", label: "Proud", note: "We passed the security audit with zero critical findings! All that work on input validation paid off.", file: F.authMiddleware, timing: 0.7 },
+  { sprint: 1, category: "learning", label: "Curious", note: "Moved token validation to Redis and it's 50x faster than Postgres. Should we move more hot-path reads to Redis?", file: F.cacheLayer, lineStart: 30, timing: 0.5 },
+  { sprint: 1, category: "learning", label: "Curious", note: "TIL the SameSite cookie attribute completely eliminates our CSRF concerns. We've been overcomplicating this with custom tokens.", file: F.authMiddleware, lineStart: 10, timing: 0.6 },
+  { sprint: 1, category: "discussion", label: "Confused", note: "James mentioned PASETO as a JWT alternative. Simpler model, fewer footguns. Worth investigating or just shiny-object syndrome?", file: F.authService, timing: 0.8 },
 
-  // ── Sprint 3: Search & Performance ────────────────────────────────────
-  { sprint: 2, category: "attention", label: "Friction", note: "SearchIndexer takes 45 minutes for full reindex — blocks deploys", file: F.searchIndex, lineStart: 1, lineEnd: 180, timing: 0.1 },
-  { sprint: 2, category: "attention", label: "Friction", note: "Dashboard loads 6 separate API calls on mount — visible loading jank", file: F.dashboard, lineStart: 25, lineEnd: 80, timing: 0.2 },
-  { sprint: 2, category: "attention", label: "Friction", note: "CacheLayer has no eviction policy — memory grows unbounded in staging", file: F.cacheLayer, lineStart: 55, lineEnd: 70, timing: 0.4 },
-  { sprint: 2, category: "attention", label: "Friction", note: "OrderRepository.findByUser does full table scan — missing index on user_id", file: F.orderRepo, lineStart: 42, timing: 0.5 },
-  { sprint: 2, category: "positive", label: "Win", note: "Added partial indexes to orders table — top queries now 10x faster", file: F.orderRepo, lineStart: 10, timing: 0.6 },
-  { sprint: 2, category: "positive", label: "Win", note: "SearchIndexer incremental mode works — reindex time down from 45min to 90sec", file: F.searchIndex, lineStart: 150, timing: 0.7 },
-  { sprint: 2, category: "learning", label: "Learned", note: "React.lazy + Suspense eliminates the loading jank — fewer API calls isn't the only fix", file: F.dashboard, lineStart: 1, timing: 0.5 },
-  { sprint: 2, category: "learning", label: "Learned", note: "Postgres EXPLAIN ANALYZE is way more useful than I thought for spotting seq scans", file: F.dbMigration, timing: 0.6 },
-  { sprint: 2, category: "discussion", label: "Discuss", note: "Redis vs Memcached for our cache layer? Redis has more features but Memcached is simpler", file: F.cacheLayer, timing: 0.3 },
-  { sprint: 2, category: "discussion", label: "Discuss", note: "Should we add APM (Datadog/NewRelic) or build our own metrics dashboard?", file: F.ciPipeline, timing: 0.8 },
+  // ── Sprint 3: Performance ─────────────────────────────────────────────
+  { sprint: 2, category: "attention", label: "Frustrated", note: "Full reindex takes 45 minutes. We literally can't deploy during business hours because it blocks the pipeline. This is not sustainable.", file: F.searchIndex, lineStart: 1, lineEnd: 180, timing: 0.1 },
+  { sprint: 2, category: "attention", label: "Frustrated", note: "The dashboard fires 6 API calls on mount. You can visually see each section pop in one by one. Users think it's broken.", file: F.dashboard, lineStart: 25, lineEnd: 80, timing: 0.2 },
+  { sprint: 2, category: "attention", label: "Frustrated", note: "Cache grows without bound. Staging OOMed last night because nobody implemented eviction. We just keep adding things to the cache.", file: F.cacheLayer, lineStart: 55, lineEnd: 70, timing: 0.4 },
+  { sprint: 2, category: "attention", label: "Frustrated", note: "This query does a full table scan on 2M rows. We're missing a basic index. How did this get to prod?", file: F.orderRepo, lineStart: 42, timing: 0.5 },
+  { sprint: 2, category: "positive", label: "Proud", note: "Added partial indexes and our slowest queries went from 800ms to 80ms. That's a 10x improvement with one migration.", file: F.orderRepo, lineStart: 10, timing: 0.6 },
+  { sprint: 2, category: "positive", label: "Proud", note: "Incremental reindex is working! Went from 45 minutes to 90 seconds. Deploys are no longer blocked. This feels like a huge win.", file: F.searchIndex, lineStart: 150, timing: 0.7 },
+  { sprint: 2, category: "learning", label: "Curious", note: "React Suspense actually fixed the loading jank without reducing API calls. The problem was perceived performance, not actual performance.", file: F.dashboard, lineStart: 1, timing: 0.5 },
+  { sprint: 2, category: "learning", label: "Curious", note: "Spent an hour with EXPLAIN ANALYZE and found 3 more missing indexes. This tool should be part of our PR review checklist.", file: F.dbMigration, timing: 0.6 },
+  { sprint: 2, category: "discussion", label: "Confused", note: "We picked Redis for caching but nobody documented why. Should we have a decision record for infra choices?", file: F.cacheLayer, timing: 0.3 },
+  { sprint: 2, category: "discussion", label: "Confused", note: "Do we actually need APM tooling right now or are we optimizing prematurely? We have 200 users, not 200k.", file: F.ciPipeline, timing: 0.8 },
 
-  // ── Sprint 4: Notifications & Polish ──────────────────────────────────
-  { sprint: 3, category: "attention", label: "Friction", note: "NotificationService sends duplicate emails when webhook retries — no idempotency", file: F.notifService, lineStart: 30, lineEnd: 75, timing: 0.1 },
-  { sprint: 3, category: "attention", label: "Friction", note: "ProductPage re-renders 4 times on load — useEffect dependency array is wrong", file: F.productPage, lineStart: 18, lineEnd: 45, timing: 0.3 },
-  { sprint: 3, category: "attention", label: "Friction", note: "WebSocket handler silently swallows parse errors — no logging, no user feedback", file: F.wsHandler, lineStart: 55, lineEnd: 80, timing: 0.5 },
-  { sprint: 3, category: "attention", label: "Friction", note: "CI pipeline takes 22 minutes — needs parallelization", file: F.ciPipeline, lineStart: 1, timing: 0.6 },
-  { sprint: 3, category: "positive", label: "Win", note: "Email templates look great — marketing team loved the new design", file: F.notifService, timing: 0.4 },
-  { sprint: 3, category: "positive", label: "Win", note: "Checkout rounding bug from Sprint 23 is finally fixed — zero reports since deploy", file: F.cartWidget, lineStart: 67, timing: 0.5 },
-  { sprint: 3, category: "positive", label: "Win", note: "User profile page loads in <200ms now after the caching work", file: F.userProfile, timing: 0.7 },
-  { sprint: 3, category: "learning", label: "Learned", note: "Transactional outbox pattern is the right way to handle webhook reliability", file: F.notifService, lineStart: 90, timing: 0.6 },
-  { sprint: 3, category: "learning", label: "Learned", note: "GitHub Actions matrix strategy can cut CI time in half", file: F.ciPipeline, timing: 0.7 },
-  { sprint: 3, category: "discussion", label: "Discuss", note: "Do we need a dedicated notification microservice or keep it in the monolith?", file: F.notifService, timing: 0.8 },
-  { sprint: 3, category: "discussion", label: "Discuss", note: "apiClient error handling is inconsistent — some throw, some return null, some use Result", file: F.apiClient, timing: 0.9 },
+  // ── Sprint 4: Notifications ───────────────────────────────────────────
+  { sprint: 3, category: "attention", label: "Frustrated", note: "A customer got the same order confirmation email 4 times. Webhook retries + no idempotency = duplicate everything.", file: F.notifService, lineStart: 30, lineEnd: 75, timing: 0.1 },
+  { sprint: 3, category: "attention", label: "Frustrated", note: "ProductPage renders 4 times when you navigate to it. React DevTools shows the price formatter gets recreated every render.", file: F.productPage, lineStart: 18, lineEnd: 45, timing: 0.3 },
+  { sprint: 3, category: "attention", label: "Frustrated", note: "WebSocket just silently drops messages when it can't parse them. No error, no log, nothing. Spent 2 hours debugging a 'missing update'.", file: F.wsHandler, lineStart: 55, lineEnd: 80, timing: 0.5 },
+  { sprint: 3, category: "attention", label: "Frustrated", note: "CI is 22 minutes. I go make coffee, come back, and it's still running. We need to parallelize this or people will stop running it.", file: F.ciPipeline, lineStart: 1, timing: 0.6 },
+  { sprint: 3, category: "positive", label: "Proud", note: "The new email templates are beautiful. Marketing actually thanked us — that never happens.", file: F.notifService, timing: 0.4 },
+  { sprint: 3, category: "positive", label: "Proud", note: "Remember the 1-cent rounding bug from Sprint 23? Zero reports since we switched to BigDecimal. That's 6 weeks clean.", file: F.cartWidget, lineStart: 67, timing: 0.5 },
+  { sprint: 3, category: "positive", label: "Proud", note: "User profile page loads in under 200ms now. Before the caching work it was 3+ seconds. Users are noticing — NPS went up.", file: F.userProfile, timing: 0.7 },
+  { sprint: 3, category: "learning", label: "Curious", note: "Looked into the transactional outbox pattern for notifications. It's more work upfront but guarantees exactly-once delivery. Worth it?", file: F.notifService, lineStart: 90, timing: 0.6 },
+  { sprint: 3, category: "learning", label: "Curious", note: "GitHub Actions matrix builds can run our 3 test suites in parallel. Could cut CI from 22min to ~8min without changing any tests.", file: F.ciPipeline, timing: 0.7 },
+  { sprint: 3, category: "discussion", label: "Confused", note: "Notifications are getting complex. Do we extract a microservice or keep it in the monolith? I've heard horror stories both ways.", file: F.notifService, timing: 0.8 },
+  { sprint: 3, category: "discussion", label: "Confused", note: "apiClient is a mess — some methods throw, some return null, some use Result. We have 3 different error patterns. Which one wins?", file: F.apiClient, timing: 0.9 },
 
   // ── Sprint 5: Release Prep (active) ───────────────────────────────────
-  { sprint: 4, category: "attention", label: "Friction", note: "OrderModel validation lets through negative quantities — caught in staging", file: F.orderModel, lineStart: 22, lineEnd: 35, timing: 0.1 },
-  { sprint: 4, category: "attention", label: "Friction", note: "apiClient still has inconsistent error handling from last sprint — not addressed yet", file: F.apiClient, lineStart: 10, lineEnd: 90, timing: 0.2 },
-  { sprint: 4, category: "attention", label: "Friction", note: "Migration V042 doesn't have a rollback script — risky for prod deploy", file: F.dbMigration, timing: 0.3 },
-  { sprint: 4, category: "positive", label: "Win", note: "CI pipeline down to 8 minutes with matrix parallelization", file: F.ciPipeline, timing: 0.4 },
-  { sprint: 4, category: "positive", label: "Win", note: "NotificationService idempotency key approach eliminated all duplicate emails", file: F.notifService, lineStart: 30, timing: 0.5 },
-  { sprint: 4, category: "learning", label: "Learned", note: "Flyway baseline migrations make rollback scripts trivial to add retroactively", file: F.dbMigration, timing: 0.6 },
-  { sprint: 4, category: "discussion", label: "Discuss", note: "Release checklist: do we need a formal sign-off from QA or is green CI enough?", file: F.ciPipeline, timing: 0.4 },
-  { sprint: 4, category: "discussion", label: "Discuss", note: "Post-launch monitoring: PagerDuty vs Opsgenie?", file: F.wsHandler, timing: 0.7 },
+  { sprint: 4, category: "attention", label: "Frustrated", note: "Found out in staging that OrderModel accepts negative quantities. A customer could order -5 items and get credited. Yikes.", file: F.orderModel, lineStart: 22, lineEnd: 35, timing: 0.1 },
+  { sprint: 4, category: "attention", label: "Frustrated", note: "We talked about standardizing apiClient error handling last sprint but nobody picked it up. It's still 3 different patterns.", file: F.apiClient, lineStart: 10, lineEnd: 90, timing: 0.2 },
+  { sprint: 4, category: "attention", label: "Frustrated", note: "The V042 migration has no rollback. If this breaks in prod we're doing a manual fix at 2am. Can't ship like this.", file: F.dbMigration, timing: 0.3 },
+  { sprint: 4, category: "positive", label: "Proud", note: "CI is down to 8 minutes! The matrix parallelization worked perfectly. Team morale around deploys has completely changed.", file: F.ciPipeline, timing: 0.4 },
+  { sprint: 4, category: "positive", label: "Proud", note: "Zero duplicate emails since we added idempotency keys. The outbox pattern was the right call — Sofia was right about this one.", file: F.notifService, lineStart: 30, timing: 0.5 },
+  { sprint: 4, category: "learning", label: "Curious", note: "Flyway has a built-in mechanism for rollback scripts. We could add them retroactively to all existing migrations. Game changer.", file: F.dbMigration, timing: 0.6 },
+  { sprint: 4, category: "discussion", label: "Confused", note: "We're about to launch but we have no runbook, no alerting, and no on-call rotation. Who gets paged when something breaks at 3am?", file: F.ciPipeline, timing: 0.4 },
+  { sprint: 4, category: "discussion", label: "Confused", note: "PagerDuty or Opsgenie? James prefers PagerDuty, Alex prefers Opsgenie. We need to just pick one and move on.", file: F.wsHandler, timing: 0.7 },
 ];
 
 // ---------------------------------------------------------------------------
-// Action item seeds
+// Action item seeds — team-process focused, realistic language
 // ---------------------------------------------------------------------------
 interface ActionSeed {
   sprint: number;
   title: string;
   description: string;
   state: ActionState;
-  flagIdxs: number[]; // indexes into FLAG_SEEDS
+  flagIdxs: number[];
   ref?: string;
   completedDaysAgo?: number;
 }
 
 const ACTION_SEEDS: ActionSeed[] = [
-  // Sprint 1
-  { sprint: 0, title: "Improve code review turnaround time", description: "PRs should be reviewed within 24 hours. Set up Slack reminders for stale PRs.", state: "completed", flagIdxs: [0], ref: "ENG-301", completedDaysAgo: 40 },
-  { sprint: 0, title: "Document team coding conventions", description: "Write a one-page style guide covering naming, error handling patterns, and PR expectations.", state: "completed", flagIdxs: [1], ref: "ENG-302", completedDaysAgo: 38 },
-  { sprint: 0, title: "Reduce flaky test rate below 5%", description: "Track flaky tests weekly. Prioritize fixing the top 3 offenders each sprint.", state: "in_progress", flagIdxs: [2], ref: "ENG-303" },
-  { sprint: 0, title: "Adopt a shared library for monetary calculations", description: "Evaluate dinero.js or similar. Stop hand-rolling rounding logic in every service.", state: "completed", flagIdxs: [3], ref: "ENG-304", completedDaysAgo: 15 },
+  // Sprint 1 retro
+  { sprint: 0, title: "Improve code review turnaround time", description: "Reviews should happen within 24 hours. Set up Slack reminders for stale PRs. James will own the automation.", state: "completed", flagIdxs: [0], ref: "ENG-301", completedDaysAgo: 40 },
+  { sprint: 0, title: "Document team coding conventions", description: "One-page style guide: naming, error handling, PR checklist. Sofia volunteered to draft it.", state: "completed", flagIdxs: [1], ref: "ENG-302", completedDaysAgo: 38 },
+  { sprint: 0, title: "Reduce flaky test rate below 5%", description: "Track flaky tests weekly. Top 3 offenders get fixed each sprint until we're under 5%.", state: "in_progress", flagIdxs: [2], ref: "ENG-303" },
+  { sprint: 0, title: "Switch to a proper money library", description: "Evaluate dinero.js or BigDecimal. No more floating-point math on currency. Alex will spike this.", state: "completed", flagIdxs: [3], ref: "ENG-304", completedDaysAgo: 15 },
 
-  // Sprint 2
-  { sprint: 1, title: "Communicate breaking changes earlier", description: "Post in #engineering-updates at least 2 days before any API contract change ships.", state: "completed", flagIdxs: [10], ref: "ENG-320", completedDaysAgo: 30 },
-  { sprint: 1, title: "Review logging practices across services", description: "Audit what we log. Remove PII, add structured context, agree on log levels.", state: "completed", flagIdxs: [11], ref: "ENG-321", completedDaysAgo: 28 },
-  { sprint: 1, title: "Reduce flaky test rate (carry-over)", description: "Carry-over from last sprint. Root-cause the top 3 flaky tests and fix or quarantine them.", state: "open", flagIdxs: [2, 12], ref: "ENG-303" },
-  { sprint: 1, title: "Pair on complex tasks more often", description: "Default to pairing for any task estimated over 3 story points. Track pairing hours.", state: "completed", flagIdxs: [13], ref: "ENG-325", completedDaysAgo: 25 },
+  // Sprint 2 retro
+  { sprint: 1, title: "Communicate breaking API changes 48h in advance", description: "Post in #engineering-updates before any contract change ships. No exceptions.", state: "completed", flagIdxs: [10], ref: "ENG-320", completedDaysAgo: 30 },
+  { sprint: 1, title: "Audit and fix production logging", description: "Remove PII from all error logs. Add structured context. Review log levels across services.", state: "completed", flagIdxs: [11], ref: "ENG-321", completedDaysAgo: 28 },
+  { sprint: 1, title: "Fix flaky tests for real this time", description: "Carry-over. The retry wrapper was a band-aid. Root-cause the shared fixture issue.", state: "open", flagIdxs: [2, 12], ref: "ENG-303" },
+  { sprint: 1, title: "Default to pairing on complex tasks", description: "Anything over 3 story points should be paired on. Track pairing hours for 2 sprints to see the impact.", state: "completed", flagIdxs: [13], ref: "ENG-325", completedDaysAgo: 25 },
 
-  // Sprint 3
-  { sprint: 2, title: "Evaluate search library alternatives", description: "Compare Meilisearch, Typesense, and Elasticsearch for our use case. Write decision doc.", state: "completed", flagIdxs: [19], ref: "ENG-340", completedDaysAgo: 18 },
-  { sprint: 2, title: "Improve perceived loading performance", description: "Use skeleton states and optimistic updates. Target <200ms perceived load on key pages.", state: "completed", flagIdxs: [20], ref: "ENG-341", completedDaysAgo: 16 },
-  { sprint: 2, title: "Set up proper caching strategy", description: "Define TTLs, eviction policies, and monitoring. Document when to cache vs when not to.", state: "completed", flagIdxs: [21], ref: "ENG-342", completedDaysAgo: 20 },
-  { sprint: 2, title: "Better estimation during sprint planning", description: "Use reference stories for sizing. Timebox estimation to 2 minutes per ticket.", state: "completed", flagIdxs: [22], ref: "ENG-343", completedDaysAgo: 17 },
-  { sprint: 2, title: "Evaluate observability tooling", description: "Compare Datadog, Grafana Cloud, and open-source alternatives. Budget matters.", state: "abandoned", flagIdxs: [28], ref: "ENG-345" },
+  // Sprint 3 retro
+  { sprint: 2, title: "Evaluate search alternatives", description: "Meilisearch vs Typesense vs staying on Elasticsearch. Write a 1-page decision doc with benchmarks.", state: "completed", flagIdxs: [19], ref: "ENG-340", completedDaysAgo: 18 },
+  { sprint: 2, title: "Add skeleton loading to all data views", description: "Users think the app is broken when data loads sequentially. Skeleton states fix perceived performance.", state: "completed", flagIdxs: [20], ref: "ENG-341", completedDaysAgo: 16 },
+  { sprint: 2, title: "Define a caching strategy", description: "Document TTLs, eviction policies, max memory. No more unbounded caches. Maria will own this.", state: "completed", flagIdxs: [21], ref: "ENG-342", completedDaysAgo: 20 },
+  { sprint: 2, title: "Better estimation in sprint planning", description: "Use reference stories for sizing. Timebox estimation to 2 minutes per ticket. Try for 2 sprints.", state: "completed", flagIdxs: [22], ref: "ENG-343", completedDaysAgo: 17 },
+  { sprint: 2, title: "Evaluate observability tooling", description: "Datadog vs Grafana Cloud vs open-source. Consider budget. Decision by end of next sprint.", state: "abandoned", flagIdxs: [28], ref: "ENG-345" },
 
-  // Sprint 4
-  { sprint: 3, title: "Adopt idempotency patterns for all async operations", description: "Prevent duplicate processing across the board. Start with notifications, then payments.", state: "completed", flagIdxs: [29], ref: "ENG-360", completedDaysAgo: 5 },
-  { sprint: 3, title: "Share knowledge through internal tech talks", description: "One 30-min talk per sprint. Rotate presenters. Record for async viewing.", state: "completed", flagIdxs: [30], ref: "ENG-361", completedDaysAgo: 8 },
-  { sprint: 3, title: "Improve error handling consistency", description: "Agree on a standard error type and propagation pattern. Document in the style guide.", state: "in_progress", flagIdxs: [31], ref: "ENG-362" },
-  { sprint: 3, title: "Speed up CI pipeline to under 10 minutes", description: "Parallelize test suites, cache dependencies, remove redundant steps.", state: "completed", flagIdxs: [32], ref: "ENG-363", completedDaysAgo: 3 },
-  { sprint: 3, title: "Standardize API error responses", description: "Use consistent error shapes across all endpoints. Adopt RFC 7807 problem details.", state: "open", flagIdxs: [39], ref: "ENG-365" },
+  // Sprint 4 retro
+  { sprint: 3, title: "Adopt idempotency for all async operations", description: "Start with notifications, then extend to payments. Use the outbox pattern Sofia researched.", state: "completed", flagIdxs: [29], ref: "ENG-360", completedDaysAgo: 5 },
+  { sprint: 3, title: "Run monthly internal tech talks", description: "30 minutes, rotate speakers. Record for async viewers. First one: James on CI optimization.", state: "completed", flagIdxs: [30], ref: "ENG-361", completedDaysAgo: 8 },
+  { sprint: 3, title: "Standardize error handling across apiClient", description: "Pick one pattern (Result type recommended). Refactor the top 5 most-used methods first.", state: "in_progress", flagIdxs: [31], ref: "ENG-362" },
+  { sprint: 3, title: "Get CI under 10 minutes", description: "Matrix builds for test parallelization. Cache node_modules and Gradle dependencies.", state: "completed", flagIdxs: [32], ref: "ENG-363", completedDaysAgo: 3 },
+  { sprint: 3, title: "Agree on a single API error format", description: "Adopt RFC 7807 problem details. Write a shared error handler. No more inconsistency.", state: "open", flagIdxs: [39], ref: "ENG-365" },
 
-  // Sprint 5 (active)
-  { sprint: 4, title: "Add input validation at the domain layer", description: "Don't trust controller-level validation alone. Models should reject invalid state.", state: "in_progress", flagIdxs: [40], ref: "ENG-380" },
-  { sprint: 4, title: "Standardize API error responses (carry-over)", description: "Carry-over from Sprint 26. Start with checkout and auth endpoints as pilot.", state: "open", flagIdxs: [39, 41], ref: "ENG-365" },
-  { sprint: 4, title: "Write migration rollback procedures", description: "Every schema migration needs a tested rollback. Add to the deploy checklist.", state: "open", flagIdxs: [42], ref: "ENG-382" },
-  { sprint: 4, title: "Set up on-call rotation and alerting", description: "Define escalation policy, alert thresholds, and runbooks for critical paths.", state: "open", flagIdxs: [46], ref: "ENG-385" },
+  // Sprint 5 (active — these are created during the current retro)
+  { sprint: 4, title: "Add domain-level input validation", description: "Models should reject invalid state (negative quantities, empty names). Don't rely on controller validation alone.", state: "in_progress", flagIdxs: [40], ref: "ENG-380" },
+  { sprint: 4, title: "Standardize apiClient errors (carry-over)", description: "Third sprint in a row. Just pick Result<T, ApiError> and start with checkout + auth. No more discussion.", state: "open", flagIdxs: [39, 41], ref: "ENG-365" },
+  { sprint: 4, title: "Write rollback procedures for every migration", description: "Every schema change needs a tested rollback. Add it to the deploy checklist. Non-negotiable for launch.", state: "open", flagIdxs: [42], ref: "ENG-382" },
+  { sprint: 4, title: "Set up on-call rotation before launch", description: "Pick PagerDuty or Opsgenie (just pick one). Define escalation rules. Write runbooks for top 5 failure modes.", state: "open", flagIdxs: [46], ref: "ENG-385" },
 ];
-
-// ---------------------------------------------------------------------------
-// Vocabulary config
-// ---------------------------------------------------------------------------
-const VOCAB_CONFIG = {
-  friction: { label: "Friction", category: "attention" },
-  learned: { label: "Learned", category: "learning" },
-  win: { label: "Win", category: "positive" },
-  discuss: { label: "Discuss", category: "discussion" },
-} as const;
 
 // ---------------------------------------------------------------------------
 // Main
@@ -238,7 +218,6 @@ async function main(): Promise<void> {
   console.log("[seed] wiping all existing data...");
   const db = getDb();
 
-  // Wipe in FK-safe order
   await db.delete(actionItems);
   await db.delete(flags);
   await db.delete(sessions);
@@ -251,16 +230,7 @@ async function main(): Promise<void> {
   console.log("[seed] database wiped.");
 
   await db.transaction(async (tx) => {
-    // ── Users (multiple developers) ──
-    const TEAM_MEMBERS = [
-      { email: "demo@retroscope.dev", name: "Demo User", role: "admin" as const },
-      { email: "maria.chen@retroscope.dev", name: "Maria Chen", role: "dev" as const },
-      { email: "james.park@retroscope.dev", name: "James Park", role: "dev" as const },
-      { email: "sofia.mueller@retroscope.dev", name: "Sofia Mueller", role: "facilitator" as const },
-      { email: "alex.novak@retroscope.dev", name: "Alex Novak", role: "dev" as const },
-      { email: "eriknovysedlak123@gmail.com", name: "Demo User", role: "admin" as const },
-    ];
-
+    // ── Users ──
     const userIds: string[] = [];
     for (const m of TEAM_MEMBERS) {
       const [u] = await tx
@@ -297,12 +267,13 @@ async function main(): Promise<void> {
       });
     }
 
+    // ── Vocabulary (feeling-based) ──
     const [vocab] = await tx
       .insert(vocabularies)
       .values({
         teamId: team.id,
-        name: "Default",
-        mode: "work-reflection",
+        name: "Feeling-based",
+        mode: "feeling-based",
         configJson: VOCAB_CONFIG,
       })
       .returning();
@@ -338,7 +309,6 @@ async function main(): Promise<void> {
       const def = sprintDefs[seed.sprint]!;
       const window = def.end - def.start;
       const timing = seed.timing ?? Math.random();
-      // Add some jitter (+-2 hours) so same-timing flags don't stack exactly
       const jitter = (Math.random() - 0.5) * 4 * HOUR;
       const createdAt = new Date(
         Math.min(
@@ -397,7 +367,7 @@ async function main(): Promise<void> {
     console.log(`[seed] inserted ${count} action items`);
   });
 
-  console.log("[seed] done! Team 'RetroScope Core' is ready with 5 sprints.");
+  console.log("[seed] done! Team 'RetroScope Core' is ready with feeling-based vocabulary.");
 }
 
 main()
