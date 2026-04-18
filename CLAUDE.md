@@ -71,9 +71,9 @@ This means: a flag added in the IDE shows up on the web retro board within ~100 
 ### 3.3 Authentication
 
 - **Google OAuth2** is the sole identity provider.
-- Web: standard OAuth2 Authorization Code flow (NextAuth.js or equivalent).
-- Plugin: OAuth2 Device Authorization Grant flow — the plugin opens a browser window, the user signs in with Google, and the plugin receives the session token.
-- Backend validates Google ID tokens, issues its own signed session JWT that both clients use for subsequent REST + WS calls.
+- **Web (React SPA):** OAuth2 Authorization Code flow **with PKCE** — browser redirects to Google, returns to the SPA with a code, the SPA sends it to the backend, backend exchanges for the Google ID token and returns a session JWT.
+- **Plugin:** OAuth2 Device Authorization Grant flow — the plugin opens the user's browser, displays a short code, the user signs in and approves, the plugin polls the backend until the session JWT is issued.
+- Backend validates Google ID tokens server-side (never trusts the client), issues its own signed session JWT that both clients use for subsequent REST + WS calls.
 
 ### 3.4 PSI-anchor persistence
 
@@ -93,13 +93,17 @@ On sprint aggregation, a resolver tries to relocate flags through git history: f
 ```
 hackkosice2026/
 ├── apps/
-│   ├── plugin/                 # IntelliJ plugin (Kotlin, Gradle)
-│   │   ├── build.gradle.kts
-│   │   ├── src/main/kotlin/...
-│   │   └── src/main/resources/META-INF/plugin.xml
-│   ├── web/                    # Web dashboard (Next.js + TypeScript)
+│   ├── plugin/                 # JetBrains IntelliJ plugin — Kotlin + IntelliJ Platform SDK
+│   │   ├── build.gradle.kts    # Gradle Kotlin DSL, IntelliJ Platform Gradle plugin
+│   │   ├── gradle.properties   # platformVersion, pluginVersion, JDK 17
+│   │   ├── src/main/kotlin/    # Plugin source (actions, tool windows, providers, services)
+│   │   └── src/main/resources/
+│   │       ├── META-INF/plugin.xml  # Plugin manifest — extensions, actions, listeners
+│   │       └── icons/               # 16x16 gutter icons per flag category
+│   ├── web/                    # Web dashboard (React SPA + Vite + TypeScript)
 │   │   ├── package.json
-│   │   ├── next.config.ts
+│   │   ├── vite.config.ts
+│   │   ├── index.html
 │   │   └── src/
 │   └── backend/                # Node.js API server (Fastify + WS)
 │       ├── package.json
@@ -133,10 +137,11 @@ hackkosice2026/
 
 | Layer | Technology | Why |
 |---|---|---|
-| Plugin | Kotlin + IntelliJ Platform SDK 2024.x, Gradle Kotlin DSL | Standard; required for JetBrains Marketplace |
+| Plugin | **Kotlin + [IntelliJ Platform SDK](https://plugins.jetbrains.com/docs/intellij/welcome.html) 2024.x**, Gradle Kotlin DSL, IntelliJ Platform Plugin Template | Standard JetBrains plugin — distributed via `apps/plugin/` built with `./gradlew runIde` and `./gradlew buildPlugin`. Distributed as a `.zip` via JetBrains Marketplace. |
 | Plugin UI | Kotlin UI DSL v2, JetBrains icons | Native look, accessible APIs |
-| Web | Next.js 15 (App Router) + TypeScript | SSR for auth, simple deploy, mature ecosystem |
+| Web | **React 18 + Vite + TypeScript** (SPA) | Simple SPA, fast dev loop, no SSR needed — OAuth via PKCE + backend token exchange |
 | Web UI | Tailwind CSS + shadcn/ui + Radix primitives | Fast to build, accessible, polished |
+| Web routing | React Router | Standard SPA routing |
 | Web state / sync | Zustand + native WebSocket client | Simple, type-safe, no over-engineering |
 | Backend | Node.js + Fastify + TypeScript | High perf, WebSocket-native via `@fastify/websocket` |
 | DB | PostgreSQL 16 (flag data, teams, auth sessions) | Relational fit; JSON for flag metadata |
@@ -418,9 +423,50 @@ Final name decided before demo day.
 
 ---
 
-## 14. Team Conventions (for Claude Code)
+## 14. External References
+
+Canonical documentation the plugin code MUST be written against. When a question is about the plugin, consult these before inventing an approach.
+
+### IntelliJ Platform SDK (primary)
+
+- **SDK home:** https://plugins.jetbrains.com/docs/intellij/welcome.html
+- **Getting started:** https://plugins.jetbrains.com/docs/intellij/getting-started.html
+- **Plugin structure:** https://plugins.jetbrains.com/docs/intellij/plugin-structure.html
+- **Extension points (core ref for F1–F12):** https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html
+
+### API areas mapped to our features
+
+| Feature | Official docs |
+|---|---|
+| F1 PSI anchors | https://plugins.jetbrains.com/docs/intellij/psi.html · https://plugins.jetbrains.com/docs/intellij/psi-elements.html |
+| F2 Tool window | https://plugins.jetbrains.com/docs/intellij/tool-windows.html |
+| F3 Intention action | https://plugins.jetbrains.com/docs/intellij/code-intentions.html |
+| F4 Action system | https://plugins.jetbrains.com/docs/intellij/basic-action-system.html |
+| F5 Gutter icon / line marker | https://plugins.jetbrains.com/docs/intellij/line-marker-provider.html |
+| F6 Inlay hints | https://plugins.jetbrains.com/docs/intellij/inlay-hints.html |
+| F7 Status bar widget | https://plugins.jetbrains.com/docs/intellij/status-bar-widgets.html |
+| F8 Code inspection | https://plugins.jetbrains.com/docs/intellij/code-inspections.html |
+| F9 Notifications / listeners | https://plugins.jetbrains.com/docs/intellij/notifications.html · https://plugins.jetbrains.com/docs/intellij/plugin-listeners.html |
+| F10 Diff / VCS | https://plugins.jetbrains.com/docs/intellij/diff-window.html |
+| F11 Custom action + shortcut | https://plugins.jetbrains.com/docs/intellij/action-system.html |
+| F12 Settings (`Configurable`) | https://plugins.jetbrains.com/docs/intellij/settings-guide.html · https://plugins.jetbrains.com/docs/intellij/persisting-state-of-components.html |
+
+### Build & project template
+
+- **IntelliJ Platform Plugin Template (Gradle, Kotlin DSL):** https://github.com/JetBrains/intellij-platform-plugin-template
+- **Gradle IntelliJ plugin:** https://plugins.jetbrains.com/docs/intellij/tools-gradle-intellij-plugin.html
+
+### UI
+
+- **Kotlin UI DSL v2:** https://plugins.jetbrains.com/docs/intellij/kotlin-ui-dsl-version-2.html
+- **JetBrains icon set:** https://jetbrains.design/intellij/resources/icons_list/
+
+---
+
+## 15. Team Conventions (for Claude Code)
 
 - **Before editing any file, read it first.** This repo has multiple languages and build systems — never assume structure.
+- **For plugin code, always consult the [IntelliJ Platform SDK docs](https://plugins.jetbrains.com/docs/intellij/welcome.html) first.** Section 14 maps each feature to its canonical page. Do not invent an API — use the one documented.
 - **All message shapes go through `packages/protocol`.** Don't hardcode JSON fields in individual apps.
 - **Plugin code in Kotlin, everything else in TypeScript.** No Java, no JavaScript.
 - **New features must be added to both the plugin and the web dashboard** where relevant — they share the same data model via WS.
