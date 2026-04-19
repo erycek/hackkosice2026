@@ -1,40 +1,25 @@
-.idea/
-.claude/
-
-# Node / pnpm
 node_modules/
-.pnpm-store/
 dist/
+build/
+.gradle/
+*.class
+*.jar
 
-# Turborepo
-.turbo/
-
-# Environment
-# NOTE: .env files are intentionally NOT ignored in this repo — it's a private
-# hackathon repo and we share local-dev credentials so every teammate has the
-# same config. User-specific overrides go in .env.local (still ignored).
+# Environment files with secrets
+.env
 .env.local
 .env.*.local
+apps/backend/.env
+apps/web/.env
 
-# Gradle / JVM
-.gradle/
-build/
-bin/
-out/
+# IDE
+.idea/
+*.iml
+.vscode/
 
-# IntelliJ (keep run configs)
-!.idea/runConfigurations/
-
-# macOS
+# OS
 .DS_Store
+Thumbs.db
 
-# Logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log**.tsbuildinfo
-
-
-
-apps/plugin/.intellijPlatform
+# Plugin sandbox
+apps/plugin/build/
