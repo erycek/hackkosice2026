@@ -23,3 +23,4 @@ Thumbs.db
 
 # Plugin sandbox
 apps/plugin/build/
+apps/plugin/.intellijPlatform/
