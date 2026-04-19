@@ -63,12 +63,7 @@ export function Retro() {
   const openTeamItems = teamActionItems.filter(
     (i) => (i.state === "open" || i.state === "in_progress") && i.sprint_id !== sprintId,
   );
-  // Merge: current sprint items + open items from other sprints (deduplicated)
   const currentIds = new Set(actionItems.map((i) => i.id));
-  const allActionItems = [
-    ...actionItems,
-    ...openTeamItems.filter((i) => !currentIds.has(i.id)),
-  ];
 
   if (!teamId || !sprintId) {
     return (
@@ -102,8 +97,7 @@ export function Retro() {
           </h1>
           <p className="text-sm text-muted-foreground">
             {flags.length} flag{flags.length === 1 ? "" : "s"} ·{" "}
-            {allActionItems.length} action item
-            {allActionItems.length === 1 ? "" : "s"}
+            {actionItems.length + openTeamItems.filter((i) => !currentIds.has(i.id)).length} action item{actionItems.length === 1 ? "" : "s"}
           </p>
         </div>
       </div>
@@ -157,7 +151,8 @@ export function Retro() {
           )}
           {step === 1 && (
             <StepActions
-              items={allActionItems}
+              previousItems={openTeamItems.filter((i) => !currentIds.has(i.id))}
+              currentItems={actionItems}
               flags={flags}
               onCreate={() => setCreating(true)}
             />
@@ -198,27 +193,53 @@ export function Retro() {
 // ─── Step: Action Items (carry-over + current sprint) ───────────────────────
 
 function StepActions({
-  items,
+  previousItems,
+  currentItems,
   flags,
   onCreate,
 }: {
-  items: ActionItem[];
+  previousItems: ActionItem[];
+  currentItems: ActionItem[];
   flags: Parameters<typeof ActionItemList>[0]["flags"];
   onCreate: () => void;
 }) {
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          {items.length} action item{items.length === 1 ? "" : "s"} — click to
-          edit, close, or add comments.
-        </p>
-        <Button size="sm" onClick={onCreate}>
-          <Plus className="h-4 w-4" />
-          New action item
-        </Button>
+    <div className="space-y-6">
+      {/* Previous sprint action items */}
+      {previousItems.length > 0 && (
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold">
+                From previous retro
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                {previousItems.length} open — close them or carry forward
+              </p>
+            </div>
+          </div>
+          <ActionItemList items={previousItems} flags={flags} />
+        </div>
+      )}
+
+      {/* Current sprint action items */}
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold">
+              This sprint
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {currentItems.length} action item{currentItems.length === 1 ? "" : "s"}
+            </p>
+          </div>
+          <Button size="sm" onClick={onCreate}>
+            <Plus className="h-4 w-4" />
+            New action item
+          </Button>
+        </div>
+        <ActionItemList items={currentItems} flags={flags} />
       </div>
-      <ActionItemList items={items} flags={flags} />
     </div>
   );
 }

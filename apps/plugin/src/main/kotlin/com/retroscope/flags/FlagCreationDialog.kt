@@ -103,6 +103,27 @@ class FlagCreationDialog(
             preferredSize = Dimension(520, 440)
         }
 
+        // 0. Code context preview (if we have editor context)
+        val contextLine = readContextLine()
+        if (contextLine != null) {
+            val contextPanel = JPanel(BorderLayout()).apply {
+                alignmentX = Component.LEFT_ALIGNMENT
+                background = JBColor(0xECEFF4, 0x1E1F22)
+                isOpaque = true
+                border = BorderFactory.createCompoundBorder(
+                    JBUI.Borders.customLine(JBColor.border(), 1),
+                    JBUI.Borders.empty(6, 10),
+                )
+                maximumSize = Dimension(Int.MAX_VALUE, 44)
+            }
+            contextPanel.add(JBLabel(contextLine).apply {
+                font = java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 11)
+                foreground = JBColor.foreground()
+            }, BorderLayout.CENTER)
+            root.add(contextPanel)
+            root.add(Box.createVerticalStrut(14))
+        }
+
         // 1. Note (primary action)
         root.add(sectionLabel("WHAT'S ON YOUR MIND?"))
         root.add(Box.createVerticalStrut(2))
@@ -302,6 +323,21 @@ class FlagCreationDialog(
     private fun psiFile(): PsiFile? {
         val ed = editor ?: return null
         return PsiDocumentManager.getInstance(project).getPsiFile(ed.document)
+    }
+
+    /** Read the current line from the editor for a context preview. */
+    private fun readContextLine(): String? {
+        val ed = editor ?: return null
+        val c = caret ?: return null
+        val line = c.logicalPosition.line
+        if (line >= ed.document.lineCount) return null
+        val start = ed.document.getLineStartOffset(line)
+        val end = ed.document.getLineEndOffset(line)
+        val text = ed.document.getText(com.intellij.openapi.util.TextRange(start, end)).trim()
+        if (text.isBlank()) return null
+        val lineNum = line + 1
+        val truncated = if (text.length > 80) text.take(77) + "…" else text
+        return "L$lineNum  $truncated"
     }
 
     /** Pick the most specific sensible scope as default. */

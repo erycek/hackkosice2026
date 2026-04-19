@@ -13,15 +13,10 @@ import {
   ListPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { useTeamStore } from "@/stores/team-store";
 import { CreateActionItemDialog } from "@/components/retro/create-action-item-dialog";
+import { FlagDetailModal } from "./flag-detail-modal";
 
 function jetBrainsUrl(
   projectName: string | null,
@@ -65,6 +60,7 @@ export function FlagCard({
     : null;
 
   const [creatingAction, setCreatingAction] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
 
   function copyPath() {
     if (!hasFile) return;
@@ -86,9 +82,10 @@ export function FlagCard({
         exit={{ opacity: 0, y: -4 }}
         transition={{ duration: 0.15, ease: "easeOut" }}
         className={cn(
-          "group relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-sm border-l-4 transition-colors hover:border-border/80",
+          "group relative cursor-pointer overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-sm border-l-4 transition-colors hover:border-border/80 hover:bg-card/80",
           meta.border,
         )}
+        onClick={() => setDetailOpen(true)}
       >
         <header className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
@@ -124,44 +121,21 @@ export function FlagCard({
 
         {/* Code location — always visible */}
         {hasFile && (
-          <div className="mt-3 rounded-lg bg-muted/50 px-3 py-2">
+          <div className="mt-3 rounded-lg bg-muted/50 px-3 py-2" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2 text-xs">
               <FileCode2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <TooltipProvider delayDuration={200}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <a
-                      href={ideUrl ?? "#"}
-                      className="truncate font-mono text-foreground/70 hover:text-foreground transition-colors"
-                    >
-                      {shortPath}
-                      {lineText && (
-                        <span className="text-muted-foreground">
-                          :{lineText}
-                        </span>
-                      )}
-                    </a>
-                  </TooltipTrigger>
-                  <TooltipContent
-                    side="bottom"
-                    className="font-mono text-[11px]"
-                  >
-                    <div className="max-w-[480px] break-all">
-                      {displayPath}
-                      {hasLine ? `:${flag.line_start}` : ""}
-                    </div>
-                    <div className="mt-1 text-muted-foreground text-[10px]">
-                      Click to open in IntelliJ
-                    </div>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
+              <span className="truncate font-mono text-foreground/70">
+                {shortPath}
+                {lineText && (
+                  <span className="text-muted-foreground">:{lineText}</span>
+                )}
+              </span>
               <div className="ml-auto flex items-center gap-1">
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-5 w-5 p-0"
-                  onClick={copyPath}
+                  onClick={(e) => { e.stopPropagation(); copyPath(); }}
                   title="Copy path"
                 >
                   <Copy className="h-3 w-3" />
@@ -191,13 +165,19 @@ export function FlagCard({
             variant="ghost"
             size="sm"
             className="mt-3 h-7 w-full justify-start gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => setCreatingAction(true)}
+            onClick={(e) => { e.stopPropagation(); setCreatingAction(true); }}
           >
             <ListPlus className="h-3.5 w-3.5" />
             Create action item from this flag
           </Button>
         )}
       </motion.article>
+
+      <FlagDetailModal
+        flag={flag}
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+      />
 
       {creatingAction && teamId && flag.sprint_id && (
         <CreateActionItemDialog

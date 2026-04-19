@@ -1,0 +1,11 @@
+<application>
+  <component name="WindowManager">
+    <frame x="0" y="25" width="2048" height="1184" extendedState="6" />
+  </component>
+  <component name="WindowStateApplicationService">
+    <state x="1024" y="528" width="800" height="650" key="WELCOME_SCREEN" timestamp="1776541848443">
+      <screen x="0" y="25" width="2048" height="1184" />
+    </state>
+    <state x="1024" y="528" width="800" height="650" key="WELCOME_SCREEN/0.25.2048.1184" timestamp="1776541848443" />
+  </component>
+</application>

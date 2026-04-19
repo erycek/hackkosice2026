@@ -1,0 +1,12 @@
+<ivy-module version="2.0">
+  <info organisation="bundledPlugin" module="com.intellij.properties" revision="242.20224.300+416"/>
+  <configurations>
+    <conf name="default" visibility="public"/>
+  </configurations>
+  <publications>
+    <artifact name="/Users/erik/.gradle/caches/9.4.1/transforms/5c8f02a11e84bd4adfc67ed666d51801/transformed/ideaIC-2024.2-aarch64/plugins/properties" type="directory" conf="default"/>
+  </publications>
+  <dependencies>
+    <dependency org="bundledPlugin" name="com.intellij.copyright" rev="242.20224.300+66"/>
+  </dependencies>
+</ivy-module>
