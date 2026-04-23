@@ -6,6 +6,7 @@ import {
   Users,
   Languages,
   CalendarRange,
+  ClipboardList,
   Menu,
   X,
 } from "lucide-react";
@@ -14,6 +15,7 @@ import { useState, useEffect } from "react";
 
 const nav = [
   { to: "/app", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/app/daily-reports", label: "Daily Reports", icon: ClipboardList },
   { to: "/app/retro", label: "Retrospective", icon: Sparkles },
 ];
 

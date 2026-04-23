@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ActionItemSchema,
+  DailyReportSchema,
   FlagSchema,
   SprintSchema,
   TeamSchema,
@@ -80,6 +81,12 @@ export const ServerSprintUpdatedSchema = withTsActor({
 });
 export type ServerSprintUpdated = z.infer<typeof ServerSprintUpdatedSchema>;
 
+export const ServerDailyReportCreatedSchema = withTsActor({
+  type: z.literal("daily-report:created"),
+  payload: z.object({ daily_report: DailyReportSchema }),
+});
+export type ServerDailyReportCreated = z.infer<typeof ServerDailyReportCreatedSchema>;
+
 export const ServerTeamUpdatedSchema = withTsActor({
   type: z.literal("team:updated"),
   payload: z.object({ team: TeamSchema }),
@@ -120,6 +127,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   ServerFlagDeletedSchema,
   ServerActionItemCreatedSchema,
   ServerActionItemUpdatedSchema,
+  ServerDailyReportCreatedSchema,
   ServerSprintUpdatedSchema,
   ServerTeamUpdatedSchema,
   ServerPresenceJoinSchema,

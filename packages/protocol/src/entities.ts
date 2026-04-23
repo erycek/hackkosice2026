@@ -130,6 +130,21 @@ export const VocabularySchema = z.object({
 });
 export type Vocabulary = z.infer<typeof VocabularySchema>;
 
+// ----- DailyReport -----
+export const DailyReportSchema = z.object({
+  id: z.string().uuid(),
+  team_id: z.string().uuid(),
+  author_id: z.string().uuid().nullable(),
+  author_name: z.string().nullable().optional(),
+  sprint_id: z.string().uuid().nullable(),
+  report_date: z.string(), // YYYY-MM-DD
+  completed: z.string().min(1),
+  planned: z.string().nullable(),
+  blockers: z.string().nullable(),
+  created_at: z.string().datetime(),
+});
+export type DailyReport = z.infer<typeof DailyReportSchema>;
+
 // ----- Session -----
 export const SessionSchema = z.object({
   id: z.string().uuid(),

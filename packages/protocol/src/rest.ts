@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ActionItemSchema,
+  DailyReportSchema,
   FlagSchema,
   SessionSchema,
   SprintSchema,
@@ -18,6 +19,38 @@ import {
   TeamRoleSchema,
   VocabularyModeSchema,
 } from "./enums.js";
+
+// =========================================================================
+// Daily Reports
+// =========================================================================
+
+export const CreateDailyReportRequestSchema = z.object({
+  team_id: z.string().uuid(),
+  sprint_id: z.string().uuid().nullable().optional(),
+  report_date: z.string().optional(), // YYYY-MM-DD, defaults to today server-side
+  completed: z.string().min(1),
+  planned: z.string().nullable().optional(),
+  blockers: z.string().nullable().optional(),
+});
+export type CreateDailyReportRequest = z.infer<typeof CreateDailyReportRequestSchema>;
+
+export const CreateDailyReportResponseSchema = z.object({
+  daily_report: DailyReportSchema,
+});
+export type CreateDailyReportResponse = z.infer<typeof CreateDailyReportResponseSchema>;
+
+export const ListDailyReportsRequestSchema = z.object({
+  team_id: z.string().uuid(),
+  sprint_id: z.string().uuid().optional(),
+  date: z.string().optional(), // filter by YYYY-MM-DD
+  limit: z.coerce.number().int().positive().max(200).default(50),
+});
+export type ListDailyReportsRequest = z.infer<typeof ListDailyReportsRequestSchema>;
+
+export const ListDailyReportsResponseSchema = z.object({
+  daily_reports: z.array(DailyReportSchema),
+});
+export type ListDailyReportsResponse = z.infer<typeof ListDailyReportsResponseSchema>;
 
 // =========================================================================
 // Auth

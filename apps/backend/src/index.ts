@@ -8,6 +8,7 @@ import { sprintRoutes } from "./routes/sprints.js";
 import { flagRoutes } from "./routes/flags.js";
 import { actionItemRoutes } from "./routes/action-items.js";
 import { vocabularyRoutes } from "./routes/vocabularies.js";
+import { dailyReportRoutes } from "./routes/daily-reports.js";
 import { registerWsGateway } from "./ws/gateway.js";
 import { closeDb } from "./db/index.js";
 import { closeHub } from "./ws/hub.js";
@@ -76,6 +77,7 @@ async function buildApp() {
   await app.register(flagRoutes);
   await app.register(actionItemRoutes);
   await app.register(vocabularyRoutes);
+  await app.register(dailyReportRoutes);
 
   return app;
 }

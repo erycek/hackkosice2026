@@ -172,6 +172,32 @@ data class ActionItem(
     val completed_at: String? = null,
 )
 
+@Serializable
+data class DailyReport(
+    val id: String,
+    val team_id: String,
+    val author_id: String? = null,
+    val author_name: String? = null,
+    val sprint_id: String? = null,
+    val report_date: String,      // YYYY-MM-DD
+    val completed: String,
+    val planned: String? = null,
+    val blockers: String? = null,
+    val created_at: String,
+)
+
+@Serializable
+data class DailyReportCreateRequest(
+    val team_id: String,
+    val sprint_id: String? = null,
+    val completed: String,
+    val planned: String? = null,
+    val blockers: String? = null,
+)
+
+@Serializable
+data class DailyReportResponse(val daily_report: DailyReport)
+
 /* ---- WebSocket protocol ----
  * The server emits discriminated messages with an envelope {type, ts, actor_id?, payload}.
  * We decode a loose envelope here and extract the payload per type.

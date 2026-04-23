@@ -4,6 +4,7 @@ import { AuthCallback } from "@/pages/auth-callback";
 import { DeviceApprove } from "@/pages/device-approve";
 import { AppShell } from "@/components/layout/app-shell";
 import { Dashboard } from "@/pages/dashboard";
+import { DailyReports } from "@/pages/daily-reports";
 import { Retro } from "@/pages/retro";
 import { RetroRedirect } from "@/pages/retro-redirect";
 import { Settings } from "@/pages/settings";
@@ -20,6 +21,7 @@ export function App() {
 
       <Route path="/app" element={<AppShell />}>
         <Route index element={<Dashboard />} />
+        <Route path="daily-reports" element={<DailyReports />} />
         <Route path="retro" element={<RetroRedirect />} />
         <Route path="retro/:sprintId" element={<Retro />} />
         <Route path="admin/team" element={<AdminTeam />} />

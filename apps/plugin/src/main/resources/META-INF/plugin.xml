@@ -121,6 +121,15 @@
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
 
+        <!-- Daily standup report (Tools menu) -->
+        <action
+            id="RetroScope.SubmitDailyReport"
+            class="com.retroscope.actions.SubmitDailyReportAction"
+            text="Post Daily Report…"
+            description="Submit today's standup update to the team dashboard without leaving the IDE">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+
         <!-- F11: Go to most concerning code (keyboard shortcut) -->
         <action
             id="RetroScope.GoToHotspot"

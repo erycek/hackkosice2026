@@ -16,6 +16,9 @@ import type {
   UpdateActionItemRequest,
   UpdateActionItemResponse,
   GenerateAgendaResponse,
+  CreateDailyReportRequest,
+  CreateDailyReportResponse,
+  ListDailyReportsResponse,
 } from "@retroscope/protocol";
 import { useRealtimeStore } from "@/stores/realtime-store";
 import { useEffect } from "react";
@@ -188,6 +191,43 @@ export function useCloseSprint() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["sprints"] });
       qc.invalidateQueries({ queryKey: ["sprint", "current"] });
+    },
+  });
+}
+
+export function useDailyReports(
+  teamId: string | null | undefined,
+  opts?: { sprintId?: string; date?: string },
+) {
+  const setDailyReports = useRealtimeStore((s) => s.setDailyReports);
+  const q = useQuery({
+    queryKey: ["daily-reports", teamId, opts?.sprintId, opts?.date],
+    enabled: !!teamId,
+    queryFn: () =>
+      api<ListDailyReportsResponse>("/daily-reports", {
+        query: {
+          team_id: teamId!,
+          sprint_id: opts?.sprintId,
+          date: opts?.date,
+        },
+      }),
+  });
+  useEffect(() => {
+    if (q.data) setDailyReports(q.data.daily_reports);
+  }, [q.data, setDailyReports]);
+  return q;
+}
+
+export function useSubmitDailyReport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateDailyReportRequest) =>
+      api<CreateDailyReportResponse>("/daily-reports", {
+        method: "POST",
+        body,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["daily-reports"] });
     },
   });
 }

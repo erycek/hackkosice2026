@@ -5,6 +5,9 @@ import com.retroscope.RetroScopePlugin
 import com.retroscope.auth.AuthService
 import com.retroscope.model.ActionItemListResponse
 import com.retroscope.model.CurrentSprintResponse
+import com.retroscope.model.DailyReport
+import com.retroscope.model.DailyReportCreateRequest
+import com.retroscope.model.DailyReportResponse
 import com.retroscope.model.DeviceFlowPollResponse
 import com.retroscope.model.DeviceFlowStartResponse
 import com.retroscope.model.Flag
@@ -113,6 +116,14 @@ class BackendClient {
         val req = authedGet("/sprints/current?team_id=$encoded")
         val body = send(req)
         return json.decodeFromString(CurrentSprintResponse.serializer(), body)
+    }
+
+    /** Submit a developer's daily standup report for the team/sprint. */
+    fun submitDailyReport(request: DailyReportCreateRequest): DailyReport {
+        val bodyJson = json.encodeToString(DailyReportCreateRequest.serializer(), request)
+        val req = authedPost("/daily-reports", bodyJson)
+        val body = send(req)
+        return json.decodeFromString(DailyReportResponse.serializer(), body).daily_report
     }
 
     /** Fast health probe — used by "Test connection" in settings. */

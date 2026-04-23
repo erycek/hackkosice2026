@@ -197,6 +197,33 @@ export const deviceFlowRequests = pgTable(
   }),
 );
 
+export const dailyReports = pgTable(
+  "daily_reports",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    sprintId: uuid("sprint_id").references(() => sprints.id, {
+      onDelete: "set null",
+    }),
+    reportDate: text("report_date").notNull(), // stored as YYYY-MM-DD text
+    completed: text("completed").notNull(),
+    planned: text("planned"),
+    blockers: text("blockers"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => ({
+    teamDateIdx: index("daily_reports_team_date_idx").on(t.teamId, t.reportDate),
+    authorIdx: index("daily_reports_author_idx").on(t.authorId),
+  }),
+);
+
 // Selected row type aliases
 export type UserRow = typeof users.$inferSelect;
 export type TeamRow = typeof teams.$inferSelect;
@@ -207,3 +234,4 @@ export type FlagRow = typeof flags.$inferSelect;
 export type ActionItemRow = typeof actionItems.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type DeviceFlowRequestRow = typeof deviceFlowRequests.$inferSelect;
+export type DailyReportRow = typeof dailyReports.$inferSelect;

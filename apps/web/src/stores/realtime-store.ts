@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type {
   ActionItem,
+  DailyReport,
   Flag,
   ServerMessage,
   Sprint,
@@ -10,9 +11,11 @@ type RealtimeState = {
   flags: Flag[];
   actionItems: ActionItem[];
   sprint: Sprint | null;
+  dailyReports: DailyReport[];
   setFlags: (f: Flag[]) => void;
   setActionItems: (a: ActionItem[]) => void;
   setSprint: (s: Sprint | null) => void;
+  setDailyReports: (r: DailyReport[]) => void;
   apply: (msg: ServerMessage) => void;
   reset: () => void;
 };
@@ -29,10 +32,12 @@ export const useRealtimeStore = create<RealtimeState>((set) => ({
   flags: [],
   actionItems: [],
   sprint: null,
+  dailyReports: [],
   setFlags: (flags) => set({ flags }),
   setActionItems: (actionItems) => set({ actionItems }),
   setSprint: (sprint) => set({ sprint }),
-  reset: () => set({ flags: [], actionItems: [], sprint: null }),
+  setDailyReports: (dailyReports) => set({ dailyReports }),
+  reset: () => set({ flags: [], actionItems: [], sprint: null, dailyReports: [] }),
   apply: (msg) =>
     set((s) => {
       switch (msg.type) {
@@ -51,6 +56,10 @@ export const useRealtimeStore = create<RealtimeState>((set) => ({
         case "action-item:updated":
           return {
             actionItems: upsert(s.actionItems, msg.payload.action_item),
+          };
+        case "daily-report:created":
+          return {
+            dailyReports: [msg.payload.daily_report, ...s.dailyReports],
           };
         case "sprint:updated":
           return { sprint: msg.payload.sprint };
